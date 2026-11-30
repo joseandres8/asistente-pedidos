@@ -5,20 +5,20 @@ Datos y documentos inventados.
 
 ## Empezar
 
-1. Instala Python 3.12, Git, VS Code y Claude Code.
+1. Instala Python 3.14, Git, VS Code y Claude Code.
 2. Abre esta carpeta en VS Code (Archivo > Abrir carpeta).
 3. En el terminal integrado:
 
 Windows (PowerShell):
 
-    py -3.12 -m venv .venv
+    py -3.14 -m venv .venv
     .venv\Scripts\Activate.ps1
     pip install -r requirements.txt
     copy .env.example .env
 
 Linux / macOS:
 
-    python3.12 -m venv .venv
+    python3.14 -m venv .venv
     source .venv/bin/activate
     pip install -r requirements.txt
     cp .env.example .env

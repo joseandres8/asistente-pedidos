@@ -1,9 +1,9 @@
 # Instrucciones del proyecto
 
-Lee `docs/ESPECIFICACION.md` antes de cambiar código.
+Lee `docs/OBJETIVO.md` y `docs/ESPECIFICACION.md` antes de cambiar código.
 
 ## Stack
-Python 3.12, FastAPI, SQLite (sqlite3 estándar), ChromaDB, fastembed, SDK `anthropic`, pytest.
+Python 3.14, FastAPI, SQLite (sqlite3 estándar), ChromaDB, fastembed, SDK `anthropic`, pytest.
 
 ## Forma de trabajar
 - Primero propón un plan y espera mi aprobación.
