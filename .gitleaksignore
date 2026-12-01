@@ -1,0 +1,3 @@
+# Falsos positivos revisados a mano. Formato: commit:archivo:regla:línea
+# Documentación de rsc: "$STRIPE_SECRET_KEY" es un nombre de variable, no una clave.
+ffd9fd43126eaa010602c81ad0c1ac86c1ad30c6:.agents/skills/harness/references/providers.yaml:curl-auth-user:61
