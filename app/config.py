@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
+ADMIN_TOKEN_MIN = 32  # protege el único endpoint que aprueba cambios y no hay límite de intentos
 
 
 class ErrorConfig(RuntimeError):
@@ -29,10 +30,17 @@ def _obligatoria(entorno: Mapping[str, str], nombre: str) -> str:
     return valor
 
 
+def _admin_token(entorno: Mapping[str, str]) -> str:
+    token = _obligatoria(entorno, "ADMIN_TOKEN")
+    if len(token) < ADMIN_TOKEN_MIN:
+        raise ErrorConfig(f"ADMIN_TOKEN debe tener al menos {ADMIN_TOKEN_MIN} caracteres.")
+    return token
+
+
 def cargar_config(entorno: Mapping[str, str] | None = None) -> Config:
     entorno = os.environ if entorno is None else entorno
     return Config(
         modelo=_obligatoria(entorno, "ANTHROPIC_MODEL"),
         api_key=_obligatoria(entorno, "ANTHROPIC_API_KEY"),
-        admin_token=_obligatoria(entorno, "ADMIN_TOKEN"),
+        admin_token=_admin_token(entorno),
     )

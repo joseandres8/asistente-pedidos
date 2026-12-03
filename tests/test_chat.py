@@ -119,7 +119,7 @@ def test_fallo_de_la_api_se_registra_en_el_log_sin_contenido(api, caplog) -> Non
 
 
 def test_el_arranque_indexa_una_vez(monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = config.Config(modelo="m", api_key="k", admin_token="t")
+    cfg = config.Config(modelo="m", api_key="k", admin_token=config.ADMIN_TOKEN_MIN * "t")
     indexados: list[config.Config] = []
     monkeypatch.setattr(main, "obtener_config", lambda: cfg)
     monkeypatch.setattr(main, "_coleccion_indexada", indexados.append)
