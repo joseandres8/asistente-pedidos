@@ -28,11 +28,11 @@ def pedir(api: TestClient, mensaje: str, cliente_id: str | None = "1"):
 
 
 def test_chat_responde_con_fuentes(api) -> None:
-    con_modelo([usar("buscar_documentos", {"pregunta": "¿Cómo lavo el maillot?"}), texto("A 30 °C.")])
+    con_modelo([usar("buscar_documentos", {"pregunta": "¿Cómo lavo el maillot?"}), texto("A 30 °C. lavado.md#Maillots")])
     r = pedir(api, "¿Cómo lavo el maillot?")
     assert r.status_code == 200
     cuerpo = r.json()
-    assert cuerpo["respuesta"] == "A 30 °C." and "lavado.md#Maillots" in cuerpo["fuentes"]
+    assert cuerpo["respuesta"].startswith("A 30 °C.") and "lavado.md#Maillots" in cuerpo["fuentes"]
 
 
 def test_chat_usa_el_modelo_de_la_configuracion(api) -> None:

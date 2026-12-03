@@ -108,8 +108,8 @@ Una tanda del 3 de diciembre de 2026 con `claude-haiku-5-5` y umbral 0.76
 Cómo leerlo:
 - Es **una sola tanda** de 20 casos escritos junto con el proyecto: no mide la variación entre ejecuciones ni preguntas
   imprevistas.
-- **Defecto conocido:** en las tres preguntas sin respuesta en los documentos, el modelo dice que no lo sabe, pero la
-  respuesta incluye `fuentes` que no respaldan nada. Los comprobadores no lo marcan como fallo.
+- En esa tanda, las tres preguntas sin respuesta en los documentos devolvían `fuentes` que no respaldaban nada, y los
+  comprobadores no lo marcaban. Se corrigió después (ver "Decisiones"); las cifras de arriba son anteriores al cambio.
 
 **Aviso:** `X-Cliente-Id` simula un usuario autenticado. No es autenticación real:
 cualquiera que conozca un id puede usarlo.
@@ -161,6 +161,9 @@ sin publicarla. Verificada en GitHub Actions (los 3 jobs en verde). Las acciones
   "reclamación de un pedido" a 0.466). Ningún umbral único las separa. La segunda barrera es el prompt: el modelo debe
   decir que no lo sabe si los fragmentos no responden. En la tanda con la API real lo hizo en los 3 casos pensados
   para eso (ver "Resultados"); es una muestra pequeña.
+- Citas: `fuentes` solo incluye lo que la búsqueda devolvió **y** la respuesta cita literalmente (`archivo#sección`).
+  Si el modelo olvida citar, sale vacío. No se comprueba que el fragmento respalde cada frase. Descartado: detectar
+  "no lo sé" (depende de la redacción) y pedir una respuesta estructurada (cambia el bucle).
 - El `cliente_id` sale de la cabecera y viaja en un contexto de sesión; ninguna herramienta lo tiene como parámetro,
   así que el modelo no puede elegirlo. Un pedido ajeno y uno inexistente dan el mismo mensaje y quedan en `registro`.
 - Bucle de tool use escrito a mano, con máximo de 5 vueltas. Descartado: el tool runner del SDK,
