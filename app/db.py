@@ -128,3 +128,54 @@ def listar_registro(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT id, fecha, cliente_id, accion, detalle FROM registro ORDER BY id"
     ).fetchall()
+
+
+def existe_pedido(conn: sqlite3.Connection, pedido_id: int) -> bool:
+    """Solo para el registro: distingue pedido ajeno de inexistente. Nunca se muestra al modelo."""
+    fila = conn.execute("SELECT 1 FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
+    return fila is not None
+
+
+def insertar_solicitud(
+    conn: sqlite3.Connection, pedido_id: int, talla_nueva: str, creada_en: str
+) -> int:
+    """Crea una solicitud en estado pendiente (valor por defecto) y devuelve su id."""
+    with conn:
+        cursor = conn.execute(
+            "INSERT INTO solicitudes (pedido_id, talla_nueva, creada_en) VALUES (?, ?, ?)",
+            (pedido_id, talla_nueva, creada_en),
+        )
+    return int(cursor.lastrowid)  # type: ignore[arg-type]
+
+
+def obtener_solicitud(conn: sqlite3.Connection, solicitud_id: int) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT id, pedido_id, talla_nueva, estado, creada_en FROM solicitudes WHERE id = ?",
+        (solicitud_id,),
+    ).fetchone()
+
+
+def solicitud_activa_de_pedido(conn: sqlite3.Connection, pedido_id: int) -> sqlite3.Row | None:
+    """Pendiente o aprobada. Una rechazada no cuenta: se puede volver a pedir."""
+    return conn.execute(
+        "SELECT id, pedido_id, talla_nueva, estado, creada_en FROM solicitudes"
+        " WHERE pedido_id = ? AND estado IN ('pendiente', 'aprobada') ORDER BY id LIMIT 1",
+        (pedido_id,),
+    ).fetchone()
+
+
+def decidir_solicitud(conn: sqlite3.Connection, solicitud_id: int, aprobar: bool) -> bool:
+    """Aprueba o rechaza solo si sigue pendiente. Devuelve False si no se pudo decidir."""
+    estado = "aprobada" if aprobar else "rechazada"
+    with conn:
+        cursor = conn.execute(
+            "UPDATE solicitudes SET estado = ? WHERE id = ? AND estado = 'pendiente'",
+            (estado, solicitud_id),
+        )
+    return cursor.rowcount == 1
+
+
+def listar_solicitudes(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, pedido_id, talla_nueva, estado, creada_en FROM solicitudes ORDER BY id"
+    ).fetchall()
