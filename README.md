@@ -43,7 +43,7 @@ Si PowerShell no deja activar el entorno:
 - [x] Día 4: cambio de talla con aprobación
 - [ ] Día 5: evaluación y seguridad (límites de uso hechos; falta ejecutar la evaluación con la API real)
 - [ ] Día 6: README y vídeo
-- [ ] Día 7: MCP, Docker y CI
+- [ ] Día 7: MCP, Docker y CI (código y tests hechos; la imagen y el workflow aún no se han ejecutado)
 
 ## Uso
 Variables en `.env`: `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` y `ADMIN_TOKEN` (al menos 32 caracteres; sin él la app no arranca).
@@ -96,6 +96,43 @@ una respuesta correcta redactada de forma inesperada puede contar como fallo. Lo
 **Aviso:** `X-Cliente-Id` simula un usuario autenticado. No es autenticación real:
 cualquiera que conozca un id puede usarlo.
 
+## Servidor MCP (solo lectura)
+`app/mcp_server.py` expone `buscar_documentos` y `consultar_pedido` por `stdio`, para que otros clientes de IA las usen.
+El cliente lo fija la configuración (`MCP_CLIENTE_ID`), nunca un argumento de las herramientas. Reutiliza las mismas
+comprobaciones que `/chat` (pedido ajeno, rangos, registro). No usa la API de Anthropic ni el token de administración, así
+que su proceso no necesita ninguna de las dos claves, y no abre ningún puerto de red.
+
+    python -m app.datos_demo                       # una vez, para crear la base demo
+    MCP_CLIENTE_ID=1 python -m app.mcp_server --comprobar   # valida e indexa; sirve para calentar la caché
+
+Configuración de un cliente MCP que lance procesos locales (por ejemplo Claude Desktop):
+
+    {"mcpServers": {"rampa": {
+      "command": "/ruta/al/proyecto/.venv/bin/python",
+      "args": ["-m", "app.mcp_server"],
+      "env": {"PYTHONPATH": "/ruta/al/proyecto", "MCP_CLIENTE_ID": "1"}
+    }}}
+
+Probado con el cliente MCP del propio SDK (en memoria y lanzando el proceso real por `stdio`, con el modelo de
+embeddings real). No lo he probado con Claude Desktop. Al servir, nada se escribe por la salida estándar: es el protocolo.
+
+## Docker
+    docker build -t rampa .
+    docker run --rm -p 127.0.0.1:8000:8000 --env-file .env -v rampa-datos:/datos rampa
+
+- Sin secretos dentro de la imagen: se pasan al ejecutar. `127.0.0.1:` evita publicar el puerto en toda la red local.
+- `/datos` guarda la base, el índice y el modelo de embeddings (unos 235 MB, se descarga en el primer arranque).
+- Un solo proceso: los límites de uso son en memoria y no se compartirían entre varios.
+- Servidor MCP desde la imagen (crea antes la base con `python -m app.datos_demo --si-falta` en el mismo volumen):
+  `docker run -i --rm -e MCP_CLIENTE_ID=1 -v rampa-datos:/datos rampa python -m app.mcp_server`.
+  Por precaución, no ejecutes la API y el MCP a la vez sobre el mismo volumen (no lo he probado).
+- Las fechas de la base demo son relativas al día en que se crea; para renovarlas, `python -m app.datos_demo` sin `--si-falta`.
+
+## CI
+`.github/workflows/ci.yml` ejecuta `pytest` en Python 3.13 y 3.14 en cada pull request y push a `main`, sin ninguna clave
+(los tests usan un cliente de la API y un embebedor falsos), con permisos de solo lectura. Otro job construye la imagen
+sin publicarla. Las acciones llevan versión (`@v4`, `@v5`), no están fijadas por hash.
+
 ## Decisiones
 - SQLite por simplicidad en la demo.
 - RAG: un fragmento por sección `##`. Descartado: trozos de tamaño fijo, porque cortan frases y empeoran la cita.
@@ -120,3 +157,8 @@ cualquiera que conozca un id puede usarlo.
 - El cliente puede consultar el estado de sus solicitudes (`consultar_solicitud`, solo lectura, filtrada por cliente).
 - Límites conocidos del endpoint de decisión: el token es compartido y el registro no guarda quién decidió; el token
   viaja en una cabecera, así que en producción hace falta HTTPS. Los límites son en memoria y por proceso.
+- MCP por `stdio` y de solo lectura. Descartado: `streamable-http`, que expondría datos de pedidos por red y necesitaría
+  autenticación propia. No expone `solicitar_cambio_talla`: crear solicitudes se queda en `/chat`, con sus límites de uso.
+- El servidor MCP tiene su propia configuración mínima (`ConfigMCP`): no pide ni la clave de la API ni el token.
+- Docker: caché del modelo en un volumen, no dentro de la imagen (más ligera y no se reconstruye con cada cambio).
+  `requirements.txt` fija rangos a partir de las versiones probadas (la API de `mcp` 2.x difiere de la 1.x).

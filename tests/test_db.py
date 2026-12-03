@@ -195,3 +195,30 @@ def test_listar_solicitudes_de_pedido(conn: sqlite3.Connection) -> None:
     db.decidir_solicitud(conn, primera, aprobar=False)
     segunda = db.insertar_solicitud(conn, 7, "S", "2026-12-03T11:00:00")
     assert [f["id"] for f in db.listar_solicitudes_de_pedido(conn, 7)] == [primera, segunda]
+
+
+def test_escrituras_concurrentes_no_dan_database_is_locked(tmp_path: Path) -> None:
+    """La API abre una conexión por petición y varias pueden escribir a la vez (registro, solicitudes)."""
+    ruta = tmp_path / "c.db"
+    principal = db.conectar(ruta)
+    db.crear_esquema(principal)
+    errores: list[Exception] = []
+    salida = threading.Barrier(8)
+
+    def escribir(hilo: int) -> None:
+        conexion = db.conectar(ruta)
+        try:
+            salida.wait()
+            for i in range(25):
+                db.insertar_registro(conexion, "2026-12-03T10:00:00", hilo, "carga", f"{hilo}-{i}")
+        except Exception as error:  # noqa: BLE001 - lo que queremos ver es cualquier fallo
+            errores.append(error)
+        finally:
+            conexion.close()
+
+    hilos = [threading.Thread(target=escribir, args=(i,)) for i in range(8)]
+    [h.start() for h in hilos]
+    [h.join() for h in hilos]
+    assert errores == []
+    assert len(db.listar_registro(principal)) == 8 * 25
+    principal.close()
