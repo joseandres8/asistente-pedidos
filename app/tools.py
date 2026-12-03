@@ -155,7 +155,10 @@ def solicitar_cambio_talla(argumentos: dict[str, Any], ctx: Contexto) -> Resulta
     if motivo is None:
         try:
             solicitud_id = db.insertar_solicitud(ctx.conn, pedido_id, talla_nueva, ctx.ahora())
-        except sqlite3.IntegrityError:  # otra petición se adelantó: lo garantiza el índice único
+        except sqlite3.IntegrityError:
+            # Solo es una carrera si ya existe una solicitud activa (índice único); otro fallo se propaga.
+            if db.solicitud_activa_de_pedido(ctx.conn, pedido_id) is None:
+                raise
             motivo = "Ya hay una solicitud de cambio para este pedido."
     if motivo is not None:
         _registrar(ctx, "cambio_rechazado", f"pedido {pedido_id}: {motivo}")

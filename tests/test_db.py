@@ -1,5 +1,7 @@
 import sqlite3
+import threading
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -160,3 +162,27 @@ def test_el_indice_unico_impide_dos_solicitudes_activas(conn: sqlite3.Connection
     db.insertar_solicitud(conn, 7, "L", "2026-12-03T10:00:00")
     with pytest.raises(sqlite3.IntegrityError):
         db.insertar_solicitud(conn, 7, "S", "2026-12-03T10:05:00")
+
+
+def test_decisiones_simultaneas_solo_gana_una(tmp_path: Path) -> None:
+    ruta = tmp_path / "d.db"
+    principal = db.conectar(ruta)
+    db.crear_esquema(principal)
+    db.insertar_cliente(principal, 1, "Ana")
+    db.insertar_pedido(principal, 7, 1, "Maillot", "M", "entregado", "2026-12-01")
+    solicitud_id = db.insertar_solicitud(principal, 7, "L", "2026-12-03T10:00:00")
+    resultados: list[bool] = []
+    salida = threading.Barrier(8)
+
+    def decidir(aprobar: bool) -> None:
+        conexion = db.conectar(ruta)  # una conexión por hilo, como en la API
+        salida.wait()
+        resultados.append(db.decidir_solicitud(conexion, solicitud_id, aprobar))
+        conexion.close()
+
+    hilos = [threading.Thread(target=decidir, args=(i % 2 == 0,)) for i in range(8)]
+    [h.start() for h in hilos]
+    [h.join() for h in hilos]
+    assert sorted(resultados) == [False] * 7 + [True]
+    assert db.obtener_solicitud(principal, solicitud_id)["estado"] in ("aprobada", "rechazada")
+    principal.close()

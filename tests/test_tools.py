@@ -207,7 +207,14 @@ def test_tras_un_rechazo_se_puede_volver_a_pedir(conn, coleccion) -> None:
 
 def test_carrera_entre_dos_peticiones_la_para_el_indice_unico(conn, coleccion, monkeypatch) -> None:
     """Simula que otra petición creó la solicitud entre la comprobación y el INSERT."""
-    monkeypatch.setattr(db, "solicitud_activa_de_pedido", lambda *a: None)
+    original = db.solicitud_activa_de_pedido
+    llamadas: list[int] = []
+
+    def vacia_la_primera_vez(conn_, pedido_id):
+        llamadas.append(pedido_id)
+        return None if len(llamadas) == 1 else original(conn_, pedido_id)
+
+    monkeypatch.setattr(db, "solicitud_activa_de_pedido", vacia_la_primera_vez)
     db.insertar_solicitud(conn, 1042, "S", FECHA)
     r = _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="M")
     assert r.es_error and "Ya hay una solicitud" in r.texto
@@ -222,3 +229,12 @@ def test_cambio_con_pedido_id_invalido(conn, coleccion, valor) -> None:
 def test_el_detalle_del_registro_se_recorta(conn, coleccion) -> None:
     tools.ejecutar_herramienta("x" * 5000, {}, _ctx(conn, coleccion, 1))
     assert len(db.listar_registro(conn)[0]["detalle"]) == tools.MAX_DETALLE
+
+
+def test_un_error_de_integridad_ajeno_a_la_carrera_no_se_disfraza(conn, coleccion, monkeypatch) -> None:
+    def falla(*args, **kwargs):
+        raise sqlite3.IntegrityError("otro motivo")
+
+    monkeypatch.setattr(db, "insertar_solicitud", falla)
+    with pytest.raises(sqlite3.IntegrityError, match="otro motivo"):
+        _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="M")
