@@ -82,7 +82,7 @@ class RespuestaChat(BaseModel):
 def chat(
     peticion: PeticionChat,
     # X-Cliente-Id simula un usuario autenticado. No es autenticación real.
-    x_cliente_id: Annotated[int, Header()],
+    x_cliente_id: Annotated[int, Header(ge=1, le=db.ID_MAXIMO)],
     config: Annotated[Config, Depends(obtener_config)],
     conn: Annotated[sqlite3.Connection, Depends(obtener_conn)],
     coleccion: Annotated[Collection, Depends(obtener_coleccion)],

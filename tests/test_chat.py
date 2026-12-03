@@ -120,3 +120,10 @@ def test_fallo_de_la_api_del_modelo_es_502(api) -> None:
     main.app.dependency_overrides[main.obtener_cliente_llm] = lambda: Roto()
     r = pedir(api, "hola")
     assert r.status_code == 502 and "no está disponible" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("cliente_id", ["99999999999999999999", "0", "-1", "2147483648"])
+def test_cabecera_fuera_de_rango_es_422_y_no_500(api, cliente_id: str) -> None:
+    falso = con_modelo([texto("x")])
+    assert pedir(api, "hola", cliente_id=cliente_id).status_code == 422
+    assert falso.llamadas == []

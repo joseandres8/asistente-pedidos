@@ -3,6 +3,9 @@
 import sqlite3
 from pathlib import Path
 
+# Ids como enteros de 32 bits: más allá, SQLite lanza OverflowError al enlazar el parámetro.
+ID_MAXIMO = 2**31 - 1
+
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS clientes (
     id     INTEGER PRIMARY KEY,

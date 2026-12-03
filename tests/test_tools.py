@@ -105,3 +105,9 @@ def test_herramienta_desconocida_es_error_y_se_registra(conn, coleccion) -> None
     assert r.es_error
     [fila] = db.listar_registro(conn)
     assert (fila["accion"], fila["detalle"]) == ("herramienta_desconocida", "aprobar_cambio")
+
+
+@pytest.mark.parametrize("valor", [0, -1, 10**30, 2**31])
+def test_pedido_id_fuera_de_rango_es_error_controlado(conn, coleccion, valor) -> None:
+    r = tools.ejecutar_herramienta("consultar_pedido", {"pedido_id": valor}, _ctx(conn, coleccion, 1))
+    assert r.es_error and "no es válido" in r.texto

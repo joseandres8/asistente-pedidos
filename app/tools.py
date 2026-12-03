@@ -80,6 +80,8 @@ def consultar_pedido(argumentos: dict[str, Any], ctx: Contexto) -> ResultadoHerr
     pedido_id = argumentos.get("pedido_id")
     if isinstance(pedido_id, bool) or not isinstance(pedido_id, int):
         return _error("El número de pedido debe ser un entero.")
+    if not 1 <= pedido_id <= db.ID_MAXIMO:
+        return _error("El número de pedido no es válido.")
     pedido = db.obtener_pedido(ctx.conn, pedido_id, ctx.cliente_id)
     if pedido is None:
         # Ajeno e inexistente se tratan igual: no se revela si el pedido existe.
