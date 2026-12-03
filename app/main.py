@@ -1,5 +1,7 @@
+import logging
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import cache
 from typing import Annotated
@@ -13,7 +15,17 @@ from pydantic import BaseModel, Field
 from app import agent, db, rag, tools
 from app.config import Config, cargar_config
 
-app = FastAPI(title="Asistente de pedidos")
+log = logging.getLogger("rampa")
+
+
+@asynccontextmanager
+async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
+    """Falla al arrancar si falta configuración y deja el índice listo antes de la primera petición."""
+    _coleccion_indexada(obtener_config())
+    yield
+
+
+app = FastAPI(title="Asistente de pedidos", lifespan=ciclo_de_vida)
 
 
 @app.get("/salud")
@@ -98,6 +110,8 @@ def chat(
     ctx = tools.Contexto(conn, coleccion, embebedor, x_cliente_id, umbral=umbral)
     try:
         resultado = agent.responder(peticion.mensaje, ctx, cliente_llm, config.modelo)
-    except anthropic.APIError:
+    except anthropic.APIError as error:
+        # Sin esto, una clave inválida o una caída solo se ven como un 502. Nunca se registra el contenido.
+        log.error("Falla la API de Anthropic: %s (estado %s)", type(error).__name__, getattr(error, "status_code", None))
         raise HTTPException(status_code=502, detail="El asistente no está disponible ahora.")
     return RespuestaChat(respuesta=resultado.texto, fuentes=resultado.fuentes)

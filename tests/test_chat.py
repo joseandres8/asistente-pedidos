@@ -127,3 +127,38 @@ def test_cabecera_fuera_de_rango_es_422_y_no_500(api, cliente_id: str) -> None:
     falso = con_modelo([texto("x")])
     assert pedir(api, "hola", cliente_id=cliente_id).status_code == 422
     assert falso.llamadas == []
+
+
+def test_fallo_de_la_api_se_registra_en_el_log_sin_contenido(api, caplog) -> None:
+    class Roto:
+        def __init__(self) -> None:
+            self.messages = self
+
+        def create(self, **kwargs):
+            raise anthropic.APIConnectionError(request=httpx.Request("POST", "http://x"))
+
+    main.app.dependency_overrides[main.obtener_cliente_llm] = lambda: Roto()
+    with caplog.at_level("ERROR", logger="rampa"):
+        pedir(api, "mi mensaje privado")
+    assert "APIConnectionError" in caplog.text
+    assert "mi mensaje privado" not in caplog.text
+
+
+def test_el_arranque_indexa_una_vez(monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = config.Config(modelo="m", api_key="k")
+    indexados: list[config.Config] = []
+    monkeypatch.setattr(main, "obtener_config", lambda: cfg)
+    monkeypatch.setattr(main, "_coleccion_indexada", indexados.append)
+    with TestClient(main.app):
+        pass
+    assert indexados == [cfg]
+
+
+def test_el_arranque_falla_si_falta_configuracion(monkeypatch: pytest.MonkeyPatch) -> None:
+    def sin_config() -> config.Config:
+        raise config.ErrorConfig("Falta la variable de entorno ANTHROPIC_API_KEY.")
+
+    monkeypatch.setattr(main, "obtener_config", sin_config)
+    with pytest.raises(config.ErrorConfig, match="ANTHROPIC_API_KEY"):
+        with TestClient(main.app):
+            pass
