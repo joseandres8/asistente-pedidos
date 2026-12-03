@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -15,8 +15,8 @@ class ErrorConfig(RuntimeError):
 @dataclass(frozen=True)
 class Config:
     modelo: str
-    api_key: str
-    admin_token: str
+    api_key: str = field(repr=False)  # repr=False: que un log o un traceback no filtre secretos
+    admin_token: str = field(repr=False)
     ruta_db: Path = RAIZ / "data" / "rampa.db"
     carpeta_documentos: Path = RAIZ / "data" / "documentos"
     ruta_chroma: Path = RAIZ / "data" / "chroma"
