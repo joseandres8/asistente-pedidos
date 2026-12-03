@@ -153,3 +153,10 @@ def test_aprobar_no_cambia_la_talla_del_pedido(conn: sqlite3.Connection) -> None
     id_ = db.insertar_solicitud(conn, 7, "L", "2026-12-03T10:00:00")
     db.decidir_solicitud(conn, id_, aprobar=True)
     assert db.obtener_pedido(conn, 7, 1)["talla"] == "M"
+
+
+def test_el_indice_unico_impide_dos_solicitudes_activas(conn: sqlite3.Connection) -> None:
+    _con_dos_clientes(conn)
+    db.insertar_solicitud(conn, 7, "L", "2026-12-03T10:00:00")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.insertar_solicitud(conn, 7, "S", "2026-12-03T10:05:00")

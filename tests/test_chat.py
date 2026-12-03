@@ -82,7 +82,7 @@ def test_cliente_no_ve_pedido_ajeno_por_la_api(api) -> None:
     resultado = falso.llamadas[1]["messages"][-1]["content"][0]
     assert resultado["is_error"] and "Chaqueta" not in resultado["content"]
     assert "Chaqueta" not in r.text
-    assert registro(api) == ["pedido_no_disponible"]
+    assert registro(api) == ["pedido_ajeno"]
 
 
 def test_sin_cabecera_es_422(api) -> None:

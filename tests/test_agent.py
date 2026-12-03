@@ -92,7 +92,7 @@ def test_pedido_de_otro_cliente_no_llega_al_modelo(ctx) -> None:
     resultado = cliente.llamadas[1]["messages"][-1]["content"][0]
     assert resultado["is_error"]
     assert "Chaqueta" not in resultado["content"] and "enviado" not in resultado["content"]
-    assert [f["accion"] for f in db.listar_registro(ctx.conn)] == ["pedido_no_disponible"]
+    assert [f["accion"] for f in db.listar_registro(ctx.conn)] == ["pedido_ajeno"]
 
 
 def test_cliente_id_pedido_por_el_modelo_se_ignora(ctx) -> None:

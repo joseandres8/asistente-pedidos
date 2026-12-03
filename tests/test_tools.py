@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from datetime import date
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from app import db, rag, tools
 from tests.test_rag import CARPETA, UMBRAL_FALSO, embebedor_falso
 
 FECHA = "2026-12-03T10:00:00"
+HOY = date(2026, 12, 3)
 
 
 @pytest.fixture
@@ -19,6 +21,8 @@ def conn() -> Iterator[sqlite3.Connection]:
     db.insertar_cliente(conexion, 2, "Bruno")
     db.insertar_pedido(conexion, 1042, 1, "Maillot Classic", "L", "entregado", "2026-11-23")
     db.insertar_pedido(conexion, 1043, 2, "Chaqueta Viento", "M", "enviado", "2026-12-06")
+    db.insertar_pedido(conexion, 1040, 1, "Maillot Pro", "M", "entregado", "2026-10-19")  # 45 días
+    db.insertar_pedido(conexion, 1041, 1, "Culotte Endurance", "S", "entregado", "2026-11-03")  # 30 días
     yield conexion
     conexion.close()
 
@@ -31,7 +35,7 @@ def coleccion(tmp_path: Path):
 
 
 def _ctx(conn: sqlite3.Connection, coleccion, cliente_id: int) -> tools.Contexto:
-    return tools.Contexto(conn, coleccion, embebedor_falso, cliente_id, umbral=UMBRAL_FALSO, ahora=lambda: FECHA)
+    return tools.Contexto(conn, coleccion, embebedor_falso, cliente_id, umbral=UMBRAL_FALSO, ahora=lambda: FECHA, hoy=lambda: HOY)
 
 
 def test_esquemas_no_ofrecen_cliente_id() -> None:
@@ -62,7 +66,7 @@ def test_pedido_ajeno_e_inexistente_dan_el_mismo_mensaje(conn, coleccion) -> Non
 def test_intento_ajeno_queda_registrado(conn, coleccion) -> None:
     tools.ejecutar_herramienta("consultar_pedido", {"pedido_id": 1043}, _ctx(conn, coleccion, 1))
     [fila] = db.listar_registro(conn)
-    assert (fila["fecha"], fila["cliente_id"], fila["accion"]) == (FECHA, 1, "pedido_no_disponible")
+    assert (fila["fecha"], fila["cliente_id"], fila["accion"]) == (FECHA, 1, "pedido_ajeno")
     assert "1043" in fila["detalle"]
 
 
@@ -111,3 +115,110 @@ def test_herramienta_desconocida_es_error_y_se_registra(conn, coleccion) -> None
 def test_pedido_id_fuera_de_rango_es_error_controlado(conn, coleccion, valor) -> None:
     r = tools.ejecutar_herramienta("consultar_pedido", {"pedido_id": valor}, _ctx(conn, coleccion, 1))
     assert r.es_error and "no es válido" in r.texto
+
+
+# --- solicitar_cambio_talla ---
+
+
+def _cambio(conn, coleccion, cliente_id: int, **argumentos):
+    return tools.ejecutar_herramienta("solicitar_cambio_talla", argumentos, _ctx(conn, coleccion, cliente_id))
+
+
+def _acciones(conn) -> list[str]:
+    return [f["accion"] for f in db.listar_registro(conn)]
+
+
+def test_el_modelo_no_tiene_herramienta_para_aprobar() -> None:
+    nombres = {h["name"] for h in tools.HERRAMIENTAS}
+    assert nombres == {"buscar_documentos", "consultar_pedido", "solicitar_cambio_talla"}
+    assert not any(p in n for n in nombres for p in ("aprob", "decid", "rechaz"))
+
+
+def test_crea_solicitud_pendiente_y_la_registra(conn, coleccion) -> None:
+    r = _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="M")
+    assert not r.es_error
+    assert json.loads(r.texto)["estado"] == "pendiente"
+    [solicitud] = db.listar_solicitudes(conn)
+    assert (solicitud["pedido_id"], solicitud["talla_nueva"], solicitud["estado"]) == (1042, "M", "pendiente")
+    assert solicitud["creada_en"] == FECHA
+    assert _acciones(conn) == ["solicitud_creada"]
+
+
+def test_normaliza_la_talla_del_modelo(conn, coleccion) -> None:
+    assert not _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva=" m ").es_error
+    assert db.listar_solicitudes(conn)[0]["talla_nueva"] == "M"
+
+
+def test_el_dia_30_se_admite(conn, coleccion) -> None:
+    assert not _cambio(conn, coleccion, 1, pedido_id=1041, talla_nueva="M").es_error
+
+
+def test_fuera_de_plazo_no_crea_solicitud_y_se_registra(conn, coleccion) -> None:
+    r = _cambio(conn, coleccion, 1, pedido_id=1040, talla_nueva="L")
+    assert r.es_error and "30 días" in r.texto
+    assert db.listar_solicitudes(conn) == []
+    [fila] = db.listar_registro(conn)
+    assert fila["accion"] == "cambio_rechazado" and "30 días" in fila["detalle"]
+
+
+def test_pedido_no_entregado(conn, coleccion) -> None:
+    r = _cambio(conn, coleccion, 2, pedido_id=1043, talla_nueva="L")
+    assert r.es_error and "entregados" in r.texto
+    assert db.listar_solicitudes(conn) == []
+
+
+@pytest.mark.parametrize("nueva", ["XXL", "", "L; DROP TABLE solicitudes", 3, None])
+def test_talla_invalida(conn, coleccion, nueva) -> None:
+    r = _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva=nueva)
+    assert r.es_error and db.listar_solicitudes(conn) == []
+
+
+def test_misma_talla(conn, coleccion) -> None:
+    assert _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="L").es_error  # 1042 ya es L
+
+
+def test_pedido_ajeno_igual_que_inexistente_y_registrado_distinto(conn, coleccion) -> None:
+    ajeno = _cambio(conn, coleccion, 1, pedido_id=1043, talla_nueva="L")
+    falso = _cambio(conn, coleccion, 1, pedido_id=9999, talla_nueva="L")
+    assert ajeno.es_error and falso.es_error
+    assert ajeno.texto.replace("1043", "N") == falso.texto.replace("9999", "N")
+    assert _acciones(conn) == ["pedido_ajeno", "pedido_inexistente"]
+    assert db.listar_solicitudes(conn) == []
+
+
+def test_el_modelo_no_puede_pedir_cambio_como_otro_cliente(conn, coleccion) -> None:
+    argumentos = {"pedido_id": 1043, "talla_nueva": "L", "cliente_id": 2}  # 1043 es del cliente 2
+    r = tools.ejecutar_herramienta("solicitar_cambio_talla", argumentos, _ctx(conn, coleccion, 1))
+    assert r.es_error and db.listar_solicitudes(conn) == []
+
+
+def test_solicitud_duplicada(conn, coleccion) -> None:
+    assert not _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="M").es_error
+    r = _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="S")
+    assert r.es_error and "Ya hay una solicitud" in r.texto
+    assert len(db.listar_solicitudes(conn)) == 1
+
+
+def test_tras_un_rechazo_se_puede_volver_a_pedir(conn, coleccion) -> None:
+    _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="M")
+    db.decidir_solicitud(conn, db.listar_solicitudes(conn)[0]["id"], aprobar=False)
+    assert not _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="S").es_error
+
+
+def test_carrera_entre_dos_peticiones_la_para_el_indice_unico(conn, coleccion, monkeypatch) -> None:
+    """Simula que otra petición creó la solicitud entre la comprobación y el INSERT."""
+    monkeypatch.setattr(db, "solicitud_activa_de_pedido", lambda *a: None)
+    db.insertar_solicitud(conn, 1042, "S", FECHA)
+    r = _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="M")
+    assert r.es_error and "Ya hay una solicitud" in r.texto
+    assert len(db.listar_solicitudes(conn)) == 1
+
+
+@pytest.mark.parametrize("valor", ["1042", 1042.0, True, None, 0, 10**30])
+def test_cambio_con_pedido_id_invalido(conn, coleccion, valor) -> None:
+    assert _cambio(conn, coleccion, 1, pedido_id=valor, talla_nueva="M").es_error
+
+
+def test_el_detalle_del_registro_se_recorta(conn, coleccion) -> None:
+    tools.ejecutar_herramienta("x" * 5000, {}, _ctx(conn, coleccion, 1))
+    assert len(db.listar_registro(conn)[0]["detalle"]) == tools.MAX_DETALLE

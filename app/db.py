@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS solicitudes (
     creada_en   TEXT NOT NULL
 );
 
+-- Una sola solicitud activa por pedido, garantizado por la base aunque lleguen dos peticiones a la vez.
+CREATE UNIQUE INDEX IF NOT EXISTS una_solicitud_activa_por_pedido
+    ON solicitudes (pedido_id) WHERE estado IN ('pendiente', 'aprobada');
+
 -- Sin FK en cliente_id: hay que poder registrar intentos con ids inexistentes.
 CREATE TABLE IF NOT EXISTS registro (
     id         INTEGER PRIMARY KEY,
