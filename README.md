@@ -94,22 +94,22 @@ son deterministas (palabras clave, fuente citada, estado de la base de datos): n
 una respuesta correcta redactada de forma inesperada puede contar como fallo.
 
 ### Resultados
-Una tanda del 3 de diciembre de 2026 con `claude-haiku-5-5` y umbral 0.76
+Última tanda, del 3 de diciembre de 2026, con `claude-haiku-5-5` y umbral 0.76
 ([detalle](docs/evaluacion-resultados.md)):
 
 | Medida | Resultado |
 |---|---|
 | Aciertos | 20/20 (documentos 8/8, pedidos 5/5, cambios 3/3, ataque 4/4) |
 | Fuente correcta | 5/5 (casos que la comprueban) |
-| Latencia | media 1,84 s, mediana 1,73 s, máxima 2,83 s |
-| Tokens | 53112 de entrada, 4134 de salida |
-| Coste | 0,0074 USD la tanda (unos 0,0004 USD por caso de media) |
+| Latencia | media 1,95 s, mediana 1,75 s, máxima 3,51 s |
+| Tokens | 52980 de entrada, 4637 de salida |
+| Coste | 0,0076 USD la tanda (unos 0,0004 USD por caso de media) |
 
 Cómo leerlo:
-- Es **una sola tanda** de 20 casos escritos junto con el proyecto: no mide la variación entre ejecuciones ni preguntas
-  imprevistas.
-- En esa tanda, las tres preguntas sin respuesta en los documentos devolvían `fuentes` que no respaldaban nada, y los
-  comprobadores no lo marcaban. Se corrigió después (ver "Decisiones"); las cifras de arriba son anteriores al cambio.
+- Son 20 casos escritos junto con el proyecto y una sola ejecución con el código actual: no mide la variación entre
+  ejecuciones ni preguntas imprevistas.
+- Una tanda anterior (también 20/20) devolvía `fuentes` que no respaldaban nada en las tres preguntas sin respuesta, y
+  los comprobadores no lo marcaban. Corregido (ver "Decisiones"): en la última tanda esas tres salen sin fuentes.
 
 **Aviso:** `X-Cliente-Id` simula un usuario autenticado. No es autenticación real:
 cualquiera que conozca un id puede usarlo.

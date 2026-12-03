@@ -20,7 +20,7 @@ Fuera: umbral, respuesta estructurada, comprobar que el fragmento respalde cada 
 - [x] El prompt exige copiar la cita tal cual y no citar si no sabe
 - [x] D6-D8 fallan si devuelven fuentes — prueba: test en `tests/test_evaluacion.py`
 - [x] Batería completa — prueba: `python -m pytest`
-- [ ] Tanda con la API real (requiere aprobación aparte)
+- [x] Tanda con la API real (aprobada) — `docs/evaluacion-resultados.md`
 
 ## Evidence
 - Antes del cambio: 4 tests nuevos fallan, 331 pasan. Después: `python -m pytest` 335 passed (Windows, Python 3.14.7).
@@ -28,5 +28,8 @@ Fuera: umbral, respuesta estructurada, comprobar que el fragmento respalde cada 
 - Controles: build de Docker no ejecutado en local (lo hace el CI); seguridad: sin cambios en permisos ni entradas, diff sin claves; auditoría de dependencias no ejecutada.
 - `rsc risk`: tier 1. Revisor con contexto limpio: **no ejecutado**.
 
+- 2026-12-03 tanda real (`claude-haiku-5-5`): 20/20, fuente correcta 5/5, D6-D8 con `fuentes` vacías (leídas completas), 0,0076 USD, sin errores de API.
+  - D8 no llegó a buscar en los documentos (por sus tokens, una sola llamada): ahí el filtro no intervino.
+
 ## Next
-PR y CI. Antes de fusionar, tanda con la API real si se aprueba.
+Fusionar el PR #8.
