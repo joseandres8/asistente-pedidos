@@ -225,3 +225,7 @@ sin publicarla. Verificada en GitHub Actions (los 3 jobs en verde). Las acciones
 - [x] Evaluación con la API real y límites de uso
 - [x] MCP, Docker y CI (imagen, MCP y CI verificados; falta probar el MCP con Claude Desktop)
 - [ ] Vídeo de 2 minutos ([guion](docs/GUION-VIDEO.md), sin grabar)
+
+## Licencia
+[MIT](LICENSE) para el código del proyecto. Las carpetas del arnés de desarrollo (`.agents`, `.claude`, `.codex`)
+incluyen material de terceros que conserva sus propias licencias.
