@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Solo lectura y sin secretos: los tests usan un cliente de la API y un embebedor falsos.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
+  imagen:
+    name: Imagen de Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir (sin publicar)
+        run: docker build -t rampa:ci .
+      - name: La aplicación y el servidor MCP se importan dentro de la imagen
+        run: docker run --rm rampa:ci python -c "import app.main, app.mcp_server"
+      - name: La base demo se crea y no se pisa al reiniciar
+        run: |
+          docker run --rm -e RAMPA_DB=/tmp/r.db rampa:ci sh -c \
+            "python -m app.datos_demo --si-falta && python -m app.datos_demo --si-falta"

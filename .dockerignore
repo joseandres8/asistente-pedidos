@@ -1,0 +1,23 @@
+# Nada de secretos, repositorio ni datos locales en el contexto de construcción.
+.git
+.github
+.env
+.env.*
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+data/*.db
+data/chroma
+.agents
+.claude
+.codex
+.rsc
+.vscode
+01-TOOLS
+02-DOCS
+docs
+tests
+Dockerfile
+.dockerignore

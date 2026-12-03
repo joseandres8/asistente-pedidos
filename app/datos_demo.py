@@ -1,12 +1,14 @@
 """Crea una base de datos demo con datos inventados. Uso: python -m app.datos_demo"""
 
+import argparse
 import sqlite3
+import sys
+from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 from pathlib import Path
 
-from app import db
+from app import config, db
 
-RUTA_POR_DEFECTO = Path("data/rampa.db")
 
 CLIENTES: list[tuple[int, str]] = [
     (1, "Ana Ruiz"),
@@ -56,6 +58,18 @@ def crear_base_demo(ruta: Path, hoy: date) -> None:
         conn.close()
 
 
+def main(argv: Sequence[str] | None = None, entorno: Mapping[str, str] | None = None, hoy: date | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Crea la base de datos demo (borra la anterior, salvo con --si-falta).")
+    parser.add_argument("--si-falta", action="store_true", help="solo la crea si no existe (para el arranque de Docker)")
+    args = parser.parse_args(argv)
+    ruta = config.ruta_db(entorno)
+    if args.si_falta and ruta.exists():
+        print(f"La base {ruta} ya existe: no se toca.")
+        return 0
+    crear_base_demo(ruta, hoy or date.today())
+    print(f"Base demo creada en {ruta}")
+    return 0
+
+
 if __name__ == "__main__":
-    crear_base_demo(RUTA_POR_DEFECTO, date.today())
-    print(f"Base demo creada en {RUTA_POR_DEFECTO}")
+    sys.exit(main())

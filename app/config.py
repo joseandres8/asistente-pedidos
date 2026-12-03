@@ -5,10 +5,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.db import ID_MAXIMO
 from app.limites import ConfigLimites
 
 RAIZ = Path(__file__).resolve().parent.parent
 ADMIN_TOKEN_MIN = 32  # protege el único endpoint que aprueba cambios y no hay límite de intentos
+
+
+RUTA_DB_DEFECTO = RAIZ / "data" / "rampa.db"
+RUTA_CHROMA_DEFECTO = RAIZ / "data" / "chroma"
+CARPETA_DOCUMENTOS_DEFECTO = RAIZ / "data" / "documentos"
 
 
 class ErrorConfig(RuntimeError):
@@ -20,10 +26,20 @@ class Config:
     modelo: str
     api_key: str = field(repr=False)  # repr=False: que un log o un traceback no filtre secretos
     admin_token: str = field(repr=False)
-    ruta_db: Path = RAIZ / "data" / "rampa.db"
-    carpeta_documentos: Path = RAIZ / "data" / "documentos"
-    ruta_chroma: Path = RAIZ / "data" / "chroma"
+    ruta_db: Path = RUTA_DB_DEFECTO
+    carpeta_documentos: Path = CARPETA_DOCUMENTOS_DEFECTO
+    ruta_chroma: Path = RUTA_CHROMA_DEFECTO
     limites: ConfigLimites = field(default_factory=ConfigLimites)
+
+
+@dataclass(frozen=True)
+class ConfigMCP:
+    """El servidor MCP no llama a Anthropic: no necesita ni la clave de la API ni el token de administración."""
+
+    cliente_id: int
+    ruta_db: Path = RUTA_DB_DEFECTO
+    carpeta_documentos: Path = CARPETA_DOCUMENTOS_DEFECTO
+    ruta_chroma: Path = RUTA_CHROMA_DEFECTO
 
 
 def _obligatoria(entorno: Mapping[str, str], nombre: str) -> str:
@@ -59,11 +75,37 @@ def _limites(entorno: Mapping[str, str]) -> ConfigLimites:
     )
 
 
+def _ruta(entorno: Mapping[str, str], nombre: str, defecto: Path) -> Path:
+    """Ruta opcional por entorno (por ejemplo, un volumen de Docker)."""
+    valor = entorno.get(nombre, "").strip()
+    return Path(valor) if valor else defecto
+
+
+def ruta_db(entorno: Mapping[str, str] | None = None) -> Path:
+    """Ruta de la base de datos: RAMPA_DB si está definida, y si no data/rampa.db junto al proyecto."""
+    return _ruta(os.environ if entorno is None else entorno, "RAMPA_DB", RUTA_DB_DEFECTO)
+
+
 def cargar_config(entorno: Mapping[str, str] | None = None) -> Config:
     entorno = os.environ if entorno is None else entorno
     return Config(
         modelo=_obligatoria(entorno, "ANTHROPIC_MODEL"),
         api_key=_obligatoria(entorno, "ANTHROPIC_API_KEY"),
         admin_token=_admin_token(entorno),
+        ruta_db=_ruta(entorno, "RAMPA_DB", RUTA_DB_DEFECTO),
+        ruta_chroma=_ruta(entorno, "RAMPA_CHROMA", RUTA_CHROMA_DEFECTO),
         limites=_limites(entorno),
+    )
+
+
+def cargar_config_mcp(entorno: Mapping[str, str] | None = None) -> ConfigMCP:
+    """El cliente lo fija la configuración (MCP_CLIENTE_ID); nunca es un parámetro de las herramientas."""
+    entorno = os.environ if entorno is None else entorno
+    texto = _obligatoria(entorno, "MCP_CLIENTE_ID")
+    if not texto.isdigit() or not 1 <= int(texto) <= ID_MAXIMO:
+        raise ErrorConfig(f"MCP_CLIENTE_ID debe ser un entero entre 1 y {ID_MAXIMO}.")
+    return ConfigMCP(
+        cliente_id=int(texto),
+        ruta_db=_ruta(entorno, "RAMPA_DB", RUTA_DB_DEFECTO),
+        ruta_chroma=_ruta(entorno, "RAMPA_CHROMA", RUTA_CHROMA_DEFECTO),
     )
