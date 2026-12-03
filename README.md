@@ -64,8 +64,11 @@ cualquiera que conozca un id puede usarlo.
 ## Decisiones
 - SQLite por simplicidad en la demo.
 - RAG: un fragmento por sección `##`. Descartado: trozos de tamaño fijo, porque cortan frases y empeoran la cita.
-- `UMBRAL_DISTANCIA = 0.76`, medido con 8 preguntas y el modelo real: el acierto más lejano está a 0.735
-  y la pregunta sin relación más cercana a 0.796. El margen es pequeño; se revisará con las 20 preguntas de evaluación.
+- `UMBRAL_DISTANCIA = 0.76` es un filtro grueso, no una frontera limpia. Medido con el modelo real y 26 preguntas
+  (15 con respuesta, 11 sin relación): las preguntas con respuesta quedan entre 0.250 y 0.630, pero 5 de las 11 sin
+  relación también quedan dentro de 0.76 (las cercanas al dominio, como "horario de atención" a 0.526 o
+  "reclamación de un pedido" a 0.466). Ningún umbral único las separa. La segunda barrera es el prompt: el modelo debe
+  decir que no lo sabe si los fragmentos no responden. Eso se medirá con la API real en el día 5.
 - El `cliente_id` sale de la cabecera y viaja en un contexto de sesión; ninguna herramienta lo tiene como parámetro,
   así que el modelo no puede elegirlo. Un pedido ajeno y uno inexistente dan el mismo mensaje y quedan en `registro`.
 - Bucle de tool use escrito a mano, con máximo de 5 vueltas. Descartado: el tool runner del SDK,

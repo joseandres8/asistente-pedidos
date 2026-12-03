@@ -25,15 +25,19 @@ Fuera: `solicitar_cambio_talla`, aprobaciones y `ADMIN_TOKEN` (día 4); evaluaci
   - Una conexión SQLite por petición: no es segura entre hilos del pool de FastAPI.
 - [x] Modelo de fastembed cargado una vez por proceso (antes, en cada llamada) — test en test_rag
 - [x] README actualizado (días 1-3, uso, aviso de que `X-Cliente-Id` no es autenticación real)
-- [ ] Probar `/chat` con la API real y el modelo real (necesita `ANTHROPIC_API_KEY`)
+- [x] Probar `/chat` con uvicorn y modelo de embeddings real (hasta la llamada a Anthropic)
+- [ ] Probar `/chat` con una clave válida de Anthropic
 - [x] Revisión exigente del día (docs/PROMPTS.md). Arreglados con test: ids fuera de rango (500 → 422 / error controlado), respuesta vacía (mensaje fijo + registro `respuesta_vacia`), `tool_use` sin bloques de herramienta. Test de fuentes reforzado.
-  - Pendiente, anotado para otros días: el registro no distingue pedido ajeno de inexistente y puede inflarse (día 4); sin timeout ni límite por cliente en la API (día 5); indexar al arrancar con `lifespan` en vez de en la primera petición; 503 claro si falta configuración.
+  - Pendiente, anotado para otros días: el registro no distingue pedido ajeno de inexistente y puede inflarse (día 4); sin timeout ni límite por cliente en la API (día 5); sin 503 propio: si falta configuración la app ya no arranca (hecho con `lifespan`, tras la verificación).
 
 ## Evidence
 - 2026-12-03 `python -m pytest`: 81 passed (26 de los días 1-2 + 55 del día 3), Python 3.13. Antes de la revisión: 68.
 - Test pedido en el plan: un cliente no puede ver el pedido de otro, comprobado en la herramienta, en el agente y en `/chat`, incluso si el modelo pasa `cliente_id` en los argumentos.
 - Los tests usan umbral propio del embebedor falso (0.9); el de producción (0.76) no se ejercita con el modelo real en tests.
-- Sin ejecutar con la API real ni con `uvicorn`: no había clave en la sesión.
+- 2026-12-03 verificación en Python 3.14.6: 84 passed (también en 3.13).
+- 2026-12-03 `uvicorn` real con modelo de embeddings real y clave falsa: /salud 200; sin cabecera 422; cliente 99 → 401; cabecera enorme 422; petición válida → indexa 12 fragmentos en 1,5 s y la llamada a Anthropic devuelve 401 → /chat responde 502 y el log dice `AuthenticationError (estado 401)`. Sin variables, el arranque falla con `Falta la variable de entorno ANTHROPIC_MODEL`.
+- **Sin verificar:** la respuesta real de Claude (no hay clave válida en la sesión); /chat de principio a fin con la API real.
+- Umbral con el modelo real y 26 preguntas: top1 correcto en 12/15 con respuesta (distancias 0.250–0.630); 2 de los fallos tienen el fragmento esperado en el puesto 2-3 (tablas de tallas) y 1 ("¿Qué hago para que me cambien la talla?") no lo tiene ni en el top 3. 5 de 11 preguntas sin relación quedan dentro de 0.76 (mín. 0.466). 0.76 no separa los dos grupos.
 
 ## Next
-Probar `/chat` a mano con clave y modelo reales; después, día 4 (cambio de talla con aprobación) en una rama nueva.
+Probar `/chat` con clave real; decidir qué hacer con la recuperación (ver Evidence: umbral y 3 de 15 top1 incorrectos); después, día 4 (cambio de talla con aprobación) en una rama nueva.
