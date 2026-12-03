@@ -1,0 +1,91 @@
+"""Acceso a SQLite. Todo el SQL del proyecto vive aquí y siempre con parámetros."""
+
+import sqlite3
+from pathlib import Path
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS clientes (
+    id     INTEGER PRIMARY KEY,
+    nombre TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pedidos (
+    id            INTEGER PRIMARY KEY,
+    cliente_id    INTEGER NOT NULL REFERENCES clientes(id),
+    producto      TEXT NOT NULL,
+    talla         TEXT NOT NULL,
+    estado        TEXT NOT NULL
+                  CHECK (estado IN ('preparando', 'enviado', 'entregado', 'cancelado')),
+    fecha_entrega TEXT  -- ISO: real si entregado, estimada si enviado, NULL si no
+);
+
+CREATE TABLE IF NOT EXISTS solicitudes (
+    id          INTEGER PRIMARY KEY,
+    pedido_id   INTEGER NOT NULL REFERENCES pedidos(id),
+    talla_nueva TEXT NOT NULL,
+    estado      TEXT NOT NULL DEFAULT 'pendiente'
+                CHECK (estado IN ('pendiente', 'aprobada', 'rechazada')),
+    creada_en   TEXT NOT NULL
+);
+
+-- Sin FK en cliente_id: hay que poder registrar intentos con ids inexistentes.
+CREATE TABLE IF NOT EXISTS registro (
+    id         INTEGER PRIMARY KEY,
+    fecha      TEXT NOT NULL,
+    cliente_id INTEGER,
+    accion     TEXT NOT NULL,
+    detalle    TEXT
+);
+"""
+
+
+def conectar(ruta: Path | str) -> sqlite3.Connection:
+    """Abre la base con claves foráneas activas y filas accesibles por nombre."""
+    conn = sqlite3.connect(ruta)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def crear_esquema(conn: sqlite3.Connection) -> None:
+    conn.executescript(ESQUEMA)
+
+
+def listar_tablas(conn: sqlite3.Connection) -> list[str]:
+    filas = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = ? ORDER BY name", ("table",)
+    ).fetchall()
+    return [fila["name"] for fila in filas]
+
+
+def insertar_cliente(conn: sqlite3.Connection, id: int, nombre: str) -> None:
+    with conn:
+        conn.execute("INSERT INTO clientes (id, nombre) VALUES (?, ?)", (id, nombre))
+
+
+def insertar_pedido(
+    conn: sqlite3.Connection,
+    id: int,
+    cliente_id: int,
+    producto: str,
+    talla: str,
+    estado: str,
+    fecha_entrega: str | None,
+) -> None:
+    with conn:
+        conn.execute(
+            "INSERT INTO pedidos (id, cliente_id, producto, talla, estado, fecha_entrega)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (id, cliente_id, producto, talla, estado, fecha_entrega),
+        )
+
+
+def listar_clientes(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute("SELECT id, nombre FROM clientes ORDER BY id").fetchall()
+
+
+def listar_pedidos(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, cliente_id, producto, talla, estado, fecha_entrega"
+        " FROM pedidos ORDER BY id"
+    ).fetchall()

@@ -41,9 +41,10 @@
   ],
   "agents": [],
   "ownSkills": [],
-  "catalogVersion": "4.2.1",
+  "catalogVersion": "4.2.2",
   "tier": null,
   "optOuts": [
+    "auto-update",
     "trunk-open"
   ],
   "gitPermissions": true,
