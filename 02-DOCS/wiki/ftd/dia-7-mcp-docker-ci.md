@@ -24,14 +24,18 @@ Fuera: despliegue, publicar la imagen, MCP por red.
 - [x] `requirements.txt` con rangos a partir de las versiones probadas (sin dependencias nuevas)
 - [x] Workflow de CI: pytest en 3.13 y 3.14 sin claves y con permisos de solo lectura; job que construye la imagen sin publicarla — test_ci pasa (estático)
 - [x] Escrituras concurrentes en SQLite (8 hilos, 200 inserciones, 5 ejecuciones): sin `database is locked`
-- [ ] Construir la imagen y ejecutar el workflow en GitHub (aquí no hay motor de Docker)
-- [ ] Probar el servidor MCP con un cliente real (Claude Desktop)
+- [x] Construir la imagen y arrancarla de verdad (ver Evidence). Defecto real cazado y corregido: usuario sin directorio personal (`/nonexistent`) → Hugging Face no podía escribir su caché y la API no arrancaba; ahora `--create-home` y `HF_HOME=/datos/huggingface`, con test de regresión
+- [ ] Ver la primera ejecución del workflow en GitHub Actions (requiere subir la rama)
+- [ ] Probar el servidor MCP con Claude Desktop (la app está en la máquina del usuario)
 
 ## Evidence
 - 2026-12-03 `python -m pytest`: 330 passed en Python 3.13 y 3.14 (281 al terminar el día 5 + 49 del día 7). También con un entorno nuevo desde `requirements.txt` (rangos resueltos) y con el entorno vacío, como hará la CI.
 - 2026-12-03 servidor MCP real por `stdio` con el modelo de embeddings real, lanzado como proceso por el cliente MCP del SDK: lista las 2 herramientas; pedido propio 1042 → Maillot Classic; pedido ajeno 1043 → `No se encontró el pedido 1043 para este cliente.`; "culotte en la secadora" → `[lavado.md#Culottes]`; "tiempo en Madrid" → "Los documentos no contienen información". El protocolo no se corrompe (stdout limpio).
 - Los tests estáticos del Dockerfile cazan 4 estropicios provocados a propósito (clave en `ENV`, `COPY . .`, root, varios workers).
-- **No verificado:** la construcción de la imagen y el workflow (no hay motor de Docker en la sesión; los comprobará GitHub Actions), un cliente MCP real como Claude Desktop, y la ejecución de la API y el MCP a la vez sobre el mismo volumen.
+- 2026-12-03 **Docker verificado en esta sesión** (el motor `dockerd` estaba instalado pero no en marcha; lo arranqué yo): `docker build` correcto (imagen de ~940 MB) con un `Dockerfile` idéntico al del repo salvo un bloque temporal de proxy y CA del entorno, en un contexto fuera del repo. Dentro de la imagen: los imports de la app y del MCP, `datos_demo --si-falta` dos veces (no pisa), `uid=10001(rampa)`.
+- Arranque real del contenedor: indexa con el modelo real y queda en pie en ~15 s; `/salud` 200; cliente inexistente 401; decisión sin token 401; una petición válida llega a Anthropic con una clave falsa y da 502 con `AuthenticationError (estado 401)` en el log; `HEALTHCHECK` en `healthy`; tras `docker restart`, los datos siguen (2 filas de registro, 10 pedidos).
+- Servidor MCP lanzado **desde la imagen** con el cliente MCP del SDK mientras la API atendía peticiones sobre el mismo volumen: 20 llamadas simultáneas correctas, 6 filas `pedido_ajeno`, API sin errores (10 respuestas normales y 5 `429` del límite de uso), 0 errores de SQLite o Chroma en su log.
+- **No verificado:** el workflow de CI (solo se ejecuta en GitHub Actions), un cliente MCP real como Claude Desktop, y una conversación real con Claude.
 - Las acciones del workflow llevan versión (`@v4`, `@v5`) y no están fijadas por hash: no pude consultar sus versiones actuales.
 
 ## Next

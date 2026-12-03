@@ -58,6 +58,14 @@ def test_datos_en_un_volumen_y_rutas_por_entorno(dockerfile: str) -> None:
         assert variable in dockerfile
 
 
+def test_el_usuario_puede_escribir_donde_las_librerias_guardan_su_cache(dockerfile: str) -> None:
+    """Regresión: con `--home-dir /nonexistent --no-create-home` el arranque fallaba al descargar el modelo
+    (Hugging Face escribe en ~/.cache). Solo se vio arrancando el contenedor de verdad."""
+    assert "/nonexistent" not in dockerfile and "--no-create-home" not in dockerfile
+    assert "--create-home" in dockerfile
+    assert "HF_HOME=/datos/" in dockerfile  # la caché de Hugging Face, en el volumen escribible
+
+
 def test_tiene_healthcheck_con_periodo_de_gracia(dockerfile: str) -> None:
     assert "HEALTHCHECK" in dockerfile and "/salud" in dockerfile
     assert int(re.search(r"--start-period=(\d+)s", dockerfile).group(1)) >= 120

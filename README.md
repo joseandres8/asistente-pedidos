@@ -43,7 +43,7 @@ Si PowerShell no deja activar el entorno:
 - [x] Día 4: cambio de talla con aprobación
 - [ ] Día 5: evaluación y seguridad (límites de uso hechos; falta ejecutar la evaluación con la API real)
 - [ ] Día 6: README y vídeo
-- [ ] Día 7: MCP, Docker y CI (código y tests hechos; la imagen y el workflow aún no se han ejecutado)
+- [ ] Día 7: MCP, Docker y CI (imagen y MCP verificados en local; falta ver la primera ejecución del workflow en GitHub)
 
 ## Uso
 Variables en `.env`: `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` y `ADMIN_TOKEN` (al menos 32 caracteres; sin él la app no arranca).
@@ -121,11 +121,12 @@ embeddings real). No lo he probado con Claude Desktop. Al servir, nada se escrib
     docker run --rm -p 127.0.0.1:8000:8000 --env-file .env -v rampa-datos:/datos rampa
 
 - Sin secretos dentro de la imagen: se pasan al ejecutar. `127.0.0.1:` evita publicar el puerto en toda la red local.
-- `/datos` guarda la base, el índice y el modelo de embeddings (unos 235 MB, se descarga en el primer arranque).
+- `/datos` guarda la base, el índice y el modelo de embeddings (unos 235 MB, se descarga en el primer arranque, ~15 s en la prueba).
+  La imagen pesa unos 940 MB (`chromadb`, `onnxruntime` y compañía).
 - Un solo proceso: los límites de uso son en memoria y no se compartirían entre varios.
 - Servidor MCP desde la imagen (crea antes la base con `python -m app.datos_demo --si-falta` en el mismo volumen):
   `docker run -i --rm -e MCP_CLIENTE_ID=1 -v rampa-datos:/datos rampa python -m app.mcp_server`.
-  Por precaución, no ejecutes la API y el MCP a la vez sobre el mismo volumen (no lo he probado).
+  Probado: el MCP desde la imagen (20 llamadas simultáneas) mientras la API atendía peticiones sobre el mismo volumen, sin errores.
 - Las fechas de la base demo son relativas al día en que se crea; para renovarlas, `python -m app.datos_demo` sin `--si-falta`.
 
 ## CI

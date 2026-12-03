@@ -6,7 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     RAMPA_DB=/datos/rampa.db \
     RAMPA_CHROMA=/datos/chroma \
-    FASTEMBED_CACHE_PATH=/datos/fastembed
+    FASTEMBED_CACHE_PATH=/datos/fastembed \
+    HF_HOME=/datos/huggingface
 
 WORKDIR /app
 
@@ -17,7 +18,8 @@ COPY app ./app
 COPY data/documentos ./data/documentos
 
 # Usuario sin privilegios; /datos es el volumen con la base, el índice y el modelo de embeddings (unos 235 MB).
-RUN useradd --system --uid 10001 --home-dir /nonexistent --no-create-home rampa \
+# Con directorio personal real: Hugging Face y otras librerías escriben en ~/.cache y fallan si no existe.
+RUN useradd --system --uid 10001 --create-home rampa \
     && mkdir /datos && chown rampa /datos
 USER rampa
 VOLUME /datos
