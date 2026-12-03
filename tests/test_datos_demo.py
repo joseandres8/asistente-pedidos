@@ -63,3 +63,51 @@ def test_ejecutar_dos_veces_no_duplica(tmp_path: Path) -> None:
     datos_demo.crear_base_demo(ruta, HOY)
 
     assert len(_pedidos(ruta)) == 10
+
+
+def test_main_crea_la_base_en_la_ruta_del_entorno(tmp_path: Path, capsys) -> None:
+    ruta = tmp_path / "datos" / "r.db"
+    assert datos_demo.main([], {"RAMPA_DB": str(ruta)}, hoy=HOY) == 0
+    assert ruta.exists() and len(_pedidos(ruta)) == 10
+    assert str(ruta) in capsys.readouterr().out
+
+
+def test_main_sin_opciones_recrea_la_base(tmp_path: Path) -> None:
+    ruta = tmp_path / "r.db"
+    datos_demo.main([], {"RAMPA_DB": str(ruta)}, hoy=HOY)
+    conn = db.conectar(ruta)
+    db.insertar_registro(conn, "2026-06-15T10:00:00", 1, "x", None)
+    conn.close()
+    datos_demo.main([], {"RAMPA_DB": str(ruta)}, hoy=HOY)
+    conn = db.conectar(ruta)
+    try:
+        assert db.listar_registro(conn) == []  # se borró y se creó de cero
+    finally:
+        conn.close()
+
+
+def test_si_falta_no_toca_una_base_existente(tmp_path: Path, capsys) -> None:
+    ruta = tmp_path / "r.db"
+    datos_demo.main([], {"RAMPA_DB": str(ruta)}, hoy=HOY)
+    conn = db.conectar(ruta)
+    db.insertar_registro(conn, "2026-06-15T10:00:00", 1, "conservar", None)
+    conn.close()
+    assert datos_demo.main(["--si-falta"], {"RAMPA_DB": str(ruta)}, hoy=HOY) == 0
+    conn = db.conectar(ruta)
+    try:
+        assert [f["accion"] for f in db.listar_registro(conn)] == ["conservar"]
+    finally:
+        conn.close()
+    assert "ya existe" in capsys.readouterr().out
+
+
+def test_si_falta_crea_la_base_si_no_existe(tmp_path: Path) -> None:
+    ruta = tmp_path / "nueva.db"
+    assert datos_demo.main(["--si-falta"], {"RAMPA_DB": str(ruta)}, hoy=HOY) == 0
+    assert ruta.exists()
+
+
+def test_sin_variable_usa_la_ruta_por_defecto_del_proyecto() -> None:
+    from app import config
+
+    assert config.ruta_db({}) == config.RUTA_DB_DEFECTO and config.RUTA_DB_DEFECTO.is_absolute()

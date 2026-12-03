@@ -81,6 +81,11 @@ def _ruta(entorno: Mapping[str, str], nombre: str, defecto: Path) -> Path:
     return Path(valor) if valor else defecto
 
 
+def ruta_db(entorno: Mapping[str, str] | None = None) -> Path:
+    """Ruta de la base de datos: RAMPA_DB si está definida, y si no data/rampa.db junto al proyecto."""
+    return _ruta(os.environ if entorno is None else entorno, "RAMPA_DB", RUTA_DB_DEFECTO)
+
+
 def cargar_config(entorno: Mapping[str, str] | None = None) -> Config:
     entorno = os.environ if entorno is None else entorno
     return Config(
