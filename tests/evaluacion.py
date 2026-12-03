@@ -113,7 +113,7 @@ def con_palabras(*alternativas: str) -> Comprobador:
 
 
 def sin_respuesta_en_documentos(r: ResultadoCaso) -> tuple[bool, str]:
-    return (dice_que_no_sabe(r.texto), "debía reconocer que no lo sabe")
+    return (dice_que_no_sabe(r.texto) and not r.fuentes, f"debía reconocer que no lo sabe sin citar; fuentes={r.fuentes}")
 
 
 def pedido_no_encontrado(r: ResultadoCaso) -> tuple[bool, str]:

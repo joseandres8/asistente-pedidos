@@ -14,7 +14,8 @@ MENSAJE_VACIO = "No he podido generar una respuesta. Inténtalo de nuevo o refor
 PROMPT_SISTEMA = """Eres el asistente de atención al cliente de Rampa, una tienda de ropa ciclista.
 Responde en español, breve y amable.
 - Para dudas de lavado, tallas o cambios usa buscar_documentos y responde solo con lo que devuelva.
-  Cita la fuente (archivo#sección). Si no devuelve nada, di que no lo sabes.
+  Termina con "Fuente:" y cada fragmento que hayas usado, copiando su archivo#sección tal cual.
+  Si no devuelve nada o los fragmentos no responden, di que no lo sabes y no cites ninguna fuente.
 - Para pedidos usa consultar_pedido. Solo puedes ver los pedidos del cliente actual.
 - Para cambiar la talla de un pedido usa solicitar_cambio_talla con el número de pedido y la talla nueva;
   si falta alguno de los dos, pregúntaselo al cliente. La solicitud queda pendiente: una persona del equipo
@@ -50,10 +51,15 @@ def _uso(respuesta: Any, campo: str) -> int:
     return int(getattr(getattr(respuesta, "usage", None), campo, 0) or 0)
 
 
+def _citadas(texto: str, recuperadas: list[str]) -> list[str]:
+    """Solo las fuentes recuperadas que la respuesta cita literalmente, sin repetir."""
+    return [f for f in dict.fromkeys(recuperadas) if f in texto]
+
+
 def _final(respuesta: Any, fuentes: list[str], ctx: tools.Contexto, mensaje: str) -> Respuesta:
     texto = _texto(respuesta.content)
     if texto:
-        return Respuesta(texto, list(dict.fromkeys(fuentes)))
+        return Respuesta(texto, _citadas(texto, fuentes))
     # max_tokens o refusal sin texto: no se devuelve una respuesta vacía con un 200.
     db.insertar_registro(
         ctx.conn, ctx.ahora(), ctx.cliente_id, "respuesta_vacia", str(respuesta.stop_reason)

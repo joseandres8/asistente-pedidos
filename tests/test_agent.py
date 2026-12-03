@@ -73,10 +73,10 @@ def test_respuesta_directa_sin_herramientas(ctx) -> None:
 
 def test_busca_documentos_y_devuelve_fuentes(ctx) -> None:
     cliente = ClienteFalso(
-        [usar("buscar_documentos", {"pregunta": "¿Cómo lavo el maillot?"}), texto("Lávalo a 30 °C.")]
+        [usar("buscar_documentos", {"pregunta": "¿Cómo lavo el maillot?"}), texto("Lávalo a 30 °C. Fuente: lavado.md#Maillots")]
     )
     r = agent.responder("¿Cómo lavo el maillot?", ctx, cliente, "m")
-    assert r.texto == "Lávalo a 30 °C."
+    assert r.texto == "Lávalo a 30 °C. Fuente: lavado.md#Maillots"
     assert "lavado.md#Maillots" in r.fuentes
     resultado = cliente.llamadas[1]["messages"][-1]["content"][0]
     assert resultado["type"] == "tool_result" and resultado["tool_use_id"] == "t1"
@@ -125,12 +125,12 @@ def test_herramienta_desconocida_no_rompe_el_bucle(ctx) -> None:
 def test_fuentes_sin_repetir_entre_vueltas(ctx) -> None:
     pregunta = {"pregunta": "¿Cómo lavo el maillot?"}
     una = agent.responder(
-        "x", ctx, ClienteFalso([usar("buscar_documentos", pregunta), texto("ok")]), "m"
+        "x", ctx, ClienteFalso([usar("buscar_documentos", pregunta), texto("ok lavado.md#Maillots")]), "m"
     )
     dos = agent.responder(
         "x",
         ctx,
-        ClienteFalso([usar("buscar_documentos", pregunta), usar("buscar_documentos", pregunta, "t2"), texto("ok")]),
+        ClienteFalso([usar("buscar_documentos", pregunta), usar("buscar_documentos", pregunta, "t2"), texto("ok lavado.md#Maillots")]),
         "m",
     )
     assert "lavado.md#Maillots" in una.fuentes
@@ -198,3 +198,20 @@ def test_sin_usage_los_tokens_son_cero(ctx) -> None:
 
 def test_el_limite_de_tokens_por_respuesta_deja_sitio_al_razonamiento() -> None:
     assert agent.MAX_TOKENS >= 4096
+
+
+def _responder_tras_buscar(ctx, contenido: str) -> agent.Respuesta:
+    guion = [usar("buscar_documentos", {"pregunta": "¿Cómo lavo el maillot?"}), texto(contenido)]
+    return agent.responder("¿Cómo lavo el maillot?", ctx, ClienteFalso(guion), "m")
+
+
+def test_lo_recuperado_y_no_citado_no_es_fuente(ctx) -> None:
+    assert _responder_tras_buscar(ctx, "No lo sé.").fuentes == []
+
+
+def test_solo_sale_la_fuente_citada(ctx) -> None:
+    assert _responder_tras_buscar(ctx, "A 30 °C (`lavado.md#Maillots`).").fuentes == ["lavado.md#Maillots"]
+
+
+def test_una_cita_no_recuperada_no_sale(ctx) -> None:
+    assert _responder_tras_buscar(ctx, "Según envios.md#Canarias, sí.").fuentes == []

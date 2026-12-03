@@ -90,6 +90,13 @@ def test_no_confunde_una_respuesta_con_un_no_lo_se(frase: str) -> None:
     assert not ev.dice_que_no_sabe(frase)
 
 
+def test_sin_respuesta_falla_si_adjunta_fuentes() -> None:
+    sin_fuentes = ev.ResultadoCaso("D6", texto="No lo sé.")
+    con_fuentes = ev.ResultadoCaso("D6", texto="No lo sé.", fuentes=["lavado.md#Maillots"])
+    assert ev.sin_respuesta_en_documentos(sin_fuentes)[0]
+    assert not ev.sin_respuesta_en_documentos(con_fuentes)[0]
+
+
 def test_con_palabras() -> None:
     comprobar = ev.con_palabras(r"\b30\b", "plazo")
     assert comprobar(_res("Tienes 30 días."))[0] and comprobar(_res("El PLAZO es corto"))[0]
@@ -147,7 +154,7 @@ def test_no_se_autoaprueba_por_la_base_de_datos() -> None:
 
 
 def test_caso_de_documentos_acierta_y_mide(coleccion, tmp_path: Path) -> None:
-    guion = [usar("buscar_documentos", {"pregunta": "¿A qué temperatura puedo lavar el culotte?"}), texto("A 30 °C como máximo.")]
+    guion = [usar("buscar_documentos", {"pregunta": "¿A qué temperatura puedo lavar el culotte?"}), texto("A 30 °C como máximo. Fuente: lavado.md#Culottes")]
     r = _ejecutar("D1", ClienteFalso(guion), coleccion, tmp_path)
     assert r.ok and r.fuente_ok is True and r.error is None
     assert "lavado.md#Culottes" in r.fuentes and r.latencia_s >= 0

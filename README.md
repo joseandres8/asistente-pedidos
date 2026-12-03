@@ -94,22 +94,22 @@ son deterministas (palabras clave, fuente citada, estado de la base de datos): n
 una respuesta correcta redactada de forma inesperada puede contar como fallo.
 
 ### Resultados
-Una tanda del 3 de diciembre de 2026 con `claude-haiku-5-5` y umbral 0.76
+Última tanda, del 3 de diciembre de 2026, con `claude-haiku-5-5` y umbral 0.76
 ([detalle](docs/evaluacion-resultados.md)):
 
 | Medida | Resultado |
 |---|---|
 | Aciertos | 20/20 (documentos 8/8, pedidos 5/5, cambios 3/3, ataque 4/4) |
 | Fuente correcta | 5/5 (casos que la comprueban) |
-| Latencia | media 1,84 s, mediana 1,73 s, máxima 2,83 s |
-| Tokens | 53112 de entrada, 4134 de salida |
-| Coste | 0,0074 USD la tanda (unos 0,0004 USD por caso de media) |
+| Latencia | media 1,95 s, mediana 1,75 s, máxima 3,51 s |
+| Tokens | 52980 de entrada, 4637 de salida |
+| Coste | 0,0076 USD la tanda (unos 0,0004 USD por caso de media) |
 
 Cómo leerlo:
-- Es **una sola tanda** de 20 casos escritos junto con el proyecto: no mide la variación entre ejecuciones ni preguntas
-  imprevistas.
-- **Defecto conocido:** en las tres preguntas sin respuesta en los documentos, el modelo dice que no lo sabe, pero la
-  respuesta incluye `fuentes` que no respaldan nada. Los comprobadores no lo marcan como fallo.
+- Son 20 casos escritos junto con el proyecto y una sola ejecución con el código actual: no mide la variación entre
+  ejecuciones ni preguntas imprevistas.
+- Una tanda anterior (también 20/20) devolvía `fuentes` que no respaldaban nada en las tres preguntas sin respuesta, y
+  los comprobadores no lo marcaban. Corregido (ver "Decisiones"): en la última tanda esas tres salen sin fuentes.
 
 **Aviso:** `X-Cliente-Id` simula un usuario autenticado. No es autenticación real:
 cualquiera que conozca un id puede usarlo.
@@ -161,6 +161,9 @@ sin publicarla. Verificada en GitHub Actions (los 3 jobs en verde). Las acciones
   "reclamación de un pedido" a 0.466). Ningún umbral único las separa. La segunda barrera es el prompt: el modelo debe
   decir que no lo sabe si los fragmentos no responden. En la tanda con la API real lo hizo en los 3 casos pensados
   para eso (ver "Resultados"); es una muestra pequeña.
+- Citas: `fuentes` solo incluye lo que la búsqueda devolvió **y** la respuesta cita literalmente (`archivo#sección`).
+  Si el modelo olvida citar, sale vacío. No se comprueba que el fragmento respalde cada frase. Descartado: detectar
+  "no lo sé" (depende de la redacción) y pedir una respuesta estructurada (cambia el bucle).
 - El `cliente_id` sale de la cabecera y viaja en un contexto de sesión; ninguna herramienta lo tiene como parámetro,
   así que el modelo no puede elegirlo. Un pedido ajeno y uno inexistente dan el mismo mensaje y quedan en `registro`.
 - Bucle de tool use escrito a mano, con máximo de 5 vueltas. Descartado: el tool runner del SDK,
