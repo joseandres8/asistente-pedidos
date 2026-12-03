@@ -1,0 +1,36 @@
+"""Variables de entorno. Se leen al usarlas, no al importar, para que los tests no necesiten claves."""
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+
+class ErrorConfig(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Config:
+    modelo: str
+    api_key: str
+    ruta_db: Path = RAIZ / "data" / "rampa.db"
+    carpeta_documentos: Path = RAIZ / "data" / "documentos"
+    ruta_chroma: Path = RAIZ / "data" / "chroma"
+
+
+def _obligatoria(entorno: Mapping[str, str], nombre: str) -> str:
+    valor = entorno.get(nombre, "").strip()
+    if not valor:
+        raise ErrorConfig(f"Falta la variable de entorno {nombre}.")
+    return valor
+
+
+def cargar_config(entorno: Mapping[str, str] | None = None) -> Config:
+    entorno = os.environ if entorno is None else entorno
+    return Config(
+        modelo=_obligatoria(entorno, "ANTHROPIC_MODEL"),
+        api_key=_obligatoria(entorno, "ANTHROPIC_API_KEY"),
+    )
