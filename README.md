@@ -41,7 +41,7 @@ Si PowerShell no deja activar el entorno:
 - [x] Día 2: RAG con citas
 - [x] Día 3: consulta de pedidos
 - [x] Día 4: cambio de talla con aprobación
-- [ ] Día 5: evaluación y seguridad
+- [ ] Día 5: evaluación y seguridad (límites de uso hechos; falta ejecutar la evaluación con la API real)
 - [ ] Día 6: README y vídeo
 - [ ] Día 7: MCP, Docker y CI
 
@@ -67,6 +67,32 @@ Aprobar solo cambia el estado de la solicitud; no modifica la talla del pedido.
 El arranque indexa los documentos y descarga el modelo de embeddings la primera vez (unos 235 MB).
 Los tests no necesitan clave ni red: usan un cliente de la API y un embebedor falsos.
 
+## Límites de uso
+Para que nadie gaste tokens de la API ni pruebe el token a ciegas, hay límites en memoria (por proceso; se pierden al reiniciar):
+
+| Variable (opcional) | Por defecto | Qué limita |
+|---|---|---|
+| `LIMITE_PETICIONES_MIN` | 10 | Peticiones a `/chat` por minuto y cliente |
+| `LIMITE_TOKENS_DIA_CLIENTE` | 50000 | Tokens de la API por día y cliente |
+| `LIMITE_TOKENS_DIA_TOTAL` | 200000 | Tokens de la API por día, entre todos los clientes |
+| `LIMITE_FALLOS_MAX` | 5 | Fallos del `X-Admin-Token` (o ids de cliente inexistentes) por origen antes de bloquearlo 15 minutos |
+
+Al superarlos, la API responde `429` con `Retry-After`, sin llamar al modelo. Los tokens se descuentan con el `usage` real
+de la API. Una sola petición puede pasarse del tope; se corta la siguiente. Los ids de cliente inexistentes se limitan por
+origen para que no se pueda inundar el registro. Detrás de un proxy todos los clientes compartirían origen.
+Además, `max_tokens` es 4096 por llamada y el cliente de Anthropic tiene un timeout de 60 s.
+
+## Evaluación con la API real
+`tests/evaluacion.py` lanza 20 casos (8 de documentos, 5 de pedidos, 3 de cambios y 4 de ataque) contra la API real.
+No lo recoge pytest. Para esta demo usa un modelo barato, por ejemplo `ANTHROPIC_MODEL=claude-haiku-5-5`.
+
+    python -m tests.evaluacion --estimar                  # coste estimado, sin llamar a la API
+    python -m tests.evaluacion --ejecutar --max-usd 0.50  # pide confirmación y se corta al llegar al tope
+
+Mide aciertos, fuente correcta, latencia y tokens, y guarda `docs/evaluacion-resultados.json` y `.md`. Los comprobadores
+son deterministas (palabras clave, fuente citada, estado de la base de datos): no hay otro modelo calificando, así que
+una respuesta correcta redactada de forma inesperada puede contar como fallo. Los resultados se añadirán aquí tras ejecutarla.
+
 **Aviso:** `X-Cliente-Id` simula un usuario autenticado. No es autenticación real:
 cualquiera que conozca un id puede usarlo.
 
@@ -88,9 +114,9 @@ cualquiera que conozca un id puede usarlo.
 - La decisión es un endpoint con `X-Admin-Token` (comparado con `hmac.compare_digest`), no una herramienta del modelo.
   El token se comprueba antes de revelar si la solicitud existe. Cada acción y cada rechazo queda en `registro`,
   sin guardar nunca el token; el registro distingue pedido ajeno de inexistente, aunque el modelo recibe el mismo mensaje.
-- Límites conocidos: sin límite de intentos para el token ni de peticiones por cliente (día 5).
+- Uso: límites por minuto y por día de tokens por cliente, y bloqueo tras varios fallos del token (ver "Límites de uso").
 - El plazo de 30 días se comprueba **al pedir** el cambio, no al aprobarlo: la demora de la revisión no es culpa del cliente.
   La persona que aprueba siempre puede rechazar. Descartado: revalidar el plazo al aprobar.
 - El cliente puede consultar el estado de sus solicitudes (`consultar_solicitud`, solo lectura, filtrada por cliente).
 - Límites conocidos del endpoint de decisión: el token es compartido y el registro no guarda quién decidió; el token
-  viaja en una cabecera, así que en producción hace falta HTTPS; sin límite de intentos (día 5).
+  viaja en una cabecera, así que en producción hace falta HTTPS. Los límites son en memoria y por proceso.

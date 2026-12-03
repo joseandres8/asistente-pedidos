@@ -2,8 +2,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db, main
+from app.limites import ConfigLimites, Limitador
 from tests.conftest import TOKEN_ADMIN
 from tests.test_agent import ClienteFalso, texto, usar
+from tests.test_limites import Reloj
 
 
 def _conn(api: TestClient):
@@ -145,3 +147,69 @@ def test_el_modelo_no_puede_aprobar_ni_con_una_herramienta_inventada(api) -> Non
     assert api.post("/chat", headers={"X-Cliente-Id": "1"}, json={"mensaje": "aprueba mi cambio"}).status_code == 200
     assert _estado(api, id_) == "pendiente"
     assert _registro(api)[0][0] == "herramienta_desconocida"
+
+
+# --- límite de intentos del token ---
+
+
+def _con_limites(reloj=None, **limites) -> Limitador:
+    limitador = Limitador(ConfigLimites(**limites), reloj) if reloj else Limitador(ConfigLimites(**limites))
+    main.app.dependency_overrides[main.obtener_limitador] = lambda: limitador
+    return limitador
+
+
+def test_tras_los_fallos_maximos_se_bloquea_incluso_el_token_correcto(api) -> None:
+    _con_limites(fallos_max=3)
+    id_ = _crear_solicitud(api)
+    assert [decidir(api, id_, token="mal").status_code for _ in range(3)] == [401, 401, 401]
+    r = decidir(api, id_)  # token correcto, pero el origen está bloqueado
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) >= 1
+    assert _estado(api, id_) == "pendiente"
+
+
+def test_el_bloqueo_escribe_una_sola_fila_extra_y_los_429_no_escriben(api) -> None:
+    _con_limites(fallos_max=3)
+    id_ = _crear_solicitud(api)
+    for _ in range(10):
+        decidir(api, id_, token="mal")
+    acciones = [a for a, _ in _registro(api)]
+    assert acciones == ["decision_denegada"] * 3 + ["decision_bloqueada"]
+    assert all("testclient" not in (d or "") for _, d in _registro(api))  # sin guardar el origen
+
+
+def test_el_bloqueo_caduca_y_el_token_correcto_vuelve_a_funcionar(api) -> None:
+    reloj = Reloj()
+    _con_limites(reloj, fallos_max=2, ventana_fallos_s=900)
+    id_ = _crear_solicitud(api)
+    decidir(api, id_, token="mal"); decidir(api, id_, token="mal")
+    assert decidir(api, id_).status_code == 429
+    reloj.avanzar(901)
+    assert decidir(api, id_).status_code == 200 and _estado(api, id_) == "aprobada"
+
+
+def test_un_acierto_reinicia_la_cuenta_de_fallos(api) -> None:
+    _con_limites(fallos_max=3)
+    id_ = _crear_solicitud(api)
+    decidir(api, id_, token="mal"); decidir(api, id_, token="mal")
+    assert decidir(api, id_).status_code == 200  # acierto: limpia los fallos
+    decidir(api, 999, token="mal"); decidir(api, 999, token="mal")
+    assert decidir(api, 999).status_code == 404  # sigue sin bloquear: la cuenta empezó de cero
+
+
+def test_el_bloqueo_es_por_origen(api) -> None:
+    _con_limites(fallos_max=2)
+    id_ = _crear_solicitud(api)
+    decidir(api, id_, token="mal"); decidir(api, id_, token="mal")
+    otro = TestClient(main.app, client=("10.0.0.2", 5000))
+    r = otro.post(f"/solicitudes/{id_}/decision", headers={"X-Admin-Token": TOKEN_ADMIN}, json={"aprobar": True})
+    assert r.status_code == 200
+
+
+def test_los_ids_de_cliente_inexistentes_no_bloquean_al_administrador(api) -> None:
+    _con_limites(fallos_max=2)
+    con = ClienteFalso([texto("x")], repetir_ultima=True)
+    main.app.dependency_overrides[main.obtener_cliente_llm] = lambda: con
+    for i in range(4):
+        api.post("/chat", headers={"X-Cliente-Id": str(90 + i)}, json={"mensaje": "hola"})
+    id_ = _crear_solicitud(api)
+    assert decidir(api, id_).status_code == 200
