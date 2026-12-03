@@ -130,7 +130,7 @@ def _acciones(conn) -> list[str]:
 
 def test_el_modelo_no_tiene_herramienta_para_aprobar() -> None:
     nombres = {h["name"] for h in tools.HERRAMIENTAS}
-    assert nombres == {"buscar_documentos", "consultar_pedido", "solicitar_cambio_talla"}
+    assert nombres == {"buscar_documentos", "consultar_pedido", "consultar_solicitud", "solicitar_cambio_talla"}
     assert not any(p in n for n in nombres for p in ("aprob", "decid", "rechaz"))
 
 
@@ -238,3 +238,51 @@ def test_un_error_de_integridad_ajeno_a_la_carrera_no_se_disfraza(conn, coleccio
     monkeypatch.setattr(db, "insertar_solicitud", falla)
     with pytest.raises(sqlite3.IntegrityError, match="otro motivo"):
         _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="M")
+
+
+# --- consultar_solicitud ---
+
+
+def _consulta(conn, coleccion, cliente_id: int, argumentos: dict):
+    return tools.ejecutar_herramienta("consultar_solicitud", argumentos, _ctx(conn, coleccion, cliente_id))
+
+
+def test_consulta_la_solicitud_propia(conn, coleccion) -> None:
+    _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="M")
+    r = _consulta(conn, coleccion, 1, {"pedido_id": 1042})
+    assert not r.es_error
+    [solicitud] = json.loads(r.texto)
+    assert (solicitud["talla_nueva"], solicitud["estado"]) == ("M", "pendiente")
+
+
+def test_la_consulta_refleja_la_decision(conn, coleccion) -> None:
+    _cambio(conn, coleccion, 1, pedido_id=1042, talla_nueva="M")
+    db.decidir_solicitud(conn, db.listar_solicitudes(conn)[0]["id"], aprobar=True)
+    assert json.loads(_consulta(conn, coleccion, 1, {"pedido_id": 1042}).texto)[0]["estado"] == "aprobada"
+
+
+def test_pedido_propio_sin_solicitudes(conn, coleccion) -> None:
+    r = _consulta(conn, coleccion, 1, {"pedido_id": 1042})
+    assert not r.es_error and "no tiene solicitudes" in r.texto
+
+
+def test_no_se_ven_las_solicitudes_de_otro_cliente(conn, coleccion) -> None:
+    db.insertar_pedido(conn, 1050, 2, "Guantes", "M", "entregado", "2026-12-01")
+    db.insertar_solicitud(conn, 1050, "L", FECHA)
+    ajeno = _consulta(conn, coleccion, 1, {"pedido_id": 1050})
+    falso = _consulta(conn, coleccion, 1, {"pedido_id": 9999})
+    assert ajeno.es_error and "pendiente" not in ajeno.texto and "talla_nueva" not in ajeno.texto
+    assert ajeno.texto.replace("1050", "N") == falso.texto.replace("9999", "N")
+    assert _acciones(conn) == ["pedido_ajeno", "pedido_inexistente"]
+
+
+def test_la_consulta_ignora_un_cliente_id_del_modelo(conn, coleccion) -> None:
+    db.insertar_pedido(conn, 1050, 2, "Guantes", "M", "entregado", "2026-12-01")
+    db.insertar_solicitud(conn, 1050, "L", FECHA)
+    r = _consulta(conn, coleccion, 1, {"pedido_id": 1050, "cliente_id": 2})
+    assert r.es_error and "pendiente" not in r.texto
+
+
+@pytest.mark.parametrize("valor", ["1042", None, True, 0, 10**30])
+def test_consultar_solicitud_con_pedido_id_invalido(conn, coleccion, valor) -> None:
+    assert _consulta(conn, coleccion, 1, {"pedido_id": valor}).es_error

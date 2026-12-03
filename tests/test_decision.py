@@ -131,6 +131,11 @@ def test_flujo_completo_cliente_pide_y_una_persona_aprueba(api) -> None:
     assert solicitud["estado"] == "pendiente" and solicitud["talla_nueva"] == "XL"
     assert decidir(api, solicitud["id"]).json()["estado"] == "aprobada"
     assert [a for a, _ in _registro(api)] == ["solicitud_creada", "solicitud_aprobada"]
+    # Después, el cliente pregunta cómo va y el modelo lo ve con la herramienta de solo lectura.
+    falso = ClienteFalso([usar("consultar_solicitud", {"pedido_id": 1042}), texto("Aprobada.")])
+    main.app.dependency_overrides[main.obtener_cliente_llm] = lambda: falso
+    api.post("/chat", headers={"X-Cliente-Id": "1"}, json={"mensaje": "¿Cómo va mi cambio del 1042?"})
+    assert '"estado": "aprobada"' in falso.llamadas[1]["messages"][-1]["content"][0]["content"]
 
 
 def test_el_modelo_no_puede_aprobar_ni_con_una_herramienta_inventada(api) -> None:

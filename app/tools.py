@@ -65,6 +65,18 @@ HERRAMIENTAS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "consultar_solicitud",
+        "description": (
+            "Consulta el estado (pendiente, aprobada o rechazada) de las solicitudes de cambio de talla "
+            "de un pedido del cliente actual. Solo lectura."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {"pedido_id": {"type": "integer", "description": "Número de pedido."}},
+            "required": ["pedido_id"],
+        },
+    },
+    {
         "name": "solicitar_cambio_talla",
         "description": (
             "Crea una solicitud de cambio de talla para un pedido del cliente actual. "
@@ -137,6 +149,22 @@ def consultar_pedido(argumentos: dict[str, Any], ctx: Contexto) -> ResultadoHerr
     return ResultadoHerramienta(json.dumps(datos, ensure_ascii=False))
 
 
+def consultar_solicitud(argumentos: dict[str, Any], ctx: Contexto) -> ResultadoHerramienta:
+    pedido_id = _pedido_id(argumentos)
+    if isinstance(pedido_id, ResultadoHerramienta):
+        return pedido_id
+    if _pedido_propio(ctx, pedido_id, "consultar_solicitud") is None:
+        return _error(NO_ENCONTRADO.format(pedido_id))
+    solicitudes = db.listar_solicitudes_de_pedido(ctx.conn, pedido_id)
+    if not solicitudes:
+        return ResultadoHerramienta("Este pedido no tiene solicitudes de cambio.")
+    datos = [
+        {"solicitud_id": f["id"], "talla_nueva": f["talla_nueva"], "estado": f["estado"], "creada_en": f["creada_en"]}
+        for f in solicitudes
+    ]
+    return ResultadoHerramienta(json.dumps(datos, ensure_ascii=False))
+
+
 def solicitar_cambio_talla(argumentos: dict[str, Any], ctx: Contexto) -> ResultadoHerramienta:
     pedido_id = _pedido_id(argumentos)
     if isinstance(pedido_id, ResultadoHerramienta):
@@ -178,6 +206,7 @@ def solicitar_cambio_talla(argumentos: dict[str, Any], ctx: Contexto) -> Resulta
 _EJECUTORES: dict[str, Callable[[dict[str, Any], Contexto], ResultadoHerramienta]] = {
     "buscar_documentos": buscar_documentos,
     "consultar_pedido": consultar_pedido,
+    "consultar_solicitud": consultar_solicitud,
     "solicitar_cambio_talla": solicitar_cambio_talla,
 }
 

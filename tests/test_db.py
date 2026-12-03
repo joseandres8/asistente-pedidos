@@ -186,3 +186,12 @@ def test_decisiones_simultaneas_solo_gana_una(tmp_path: Path) -> None:
     assert sorted(resultados) == [False] * 7 + [True]
     assert db.obtener_solicitud(principal, solicitud_id)["estado"] in ("aprobada", "rechazada")
     principal.close()
+
+
+def test_listar_solicitudes_de_pedido(conn: sqlite3.Connection) -> None:
+    _con_dos_clientes(conn)
+    assert db.listar_solicitudes_de_pedido(conn, 7) == []
+    primera = db.insertar_solicitud(conn, 7, "L", "2026-12-03T10:00:00")
+    db.decidir_solicitud(conn, primera, aprobar=False)
+    segunda = db.insertar_solicitud(conn, 7, "S", "2026-12-03T11:00:00")
+    assert [f["id"] for f in db.listar_solicitudes_de_pedido(conn, 7)] == [primera, segunda]

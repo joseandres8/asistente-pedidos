@@ -183,3 +183,12 @@ def listar_solicitudes(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT id, pedido_id, talla_nueva, estado, creada_en FROM solicitudes ORDER BY id"
     ).fetchall()
+
+
+def listar_solicitudes_de_pedido(conn: sqlite3.Connection, pedido_id: int) -> list[sqlite3.Row]:
+    """Solicitudes de un pedido. Quien llama debe haber comprobado antes que el pedido es del cliente."""
+    return conn.execute(
+        "SELECT id, pedido_id, talla_nueva, estado, creada_en FROM solicitudes"
+        " WHERE pedido_id = ? ORDER BY id",
+        (pedido_id,),
+    ).fetchall()
