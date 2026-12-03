@@ -89,3 +89,39 @@ def listar_pedidos(conn: sqlite3.Connection) -> list[sqlite3.Row]:
         "SELECT id, cliente_id, producto, talla, estado, fecha_entrega"
         " FROM pedidos ORDER BY id"
     ).fetchall()
+
+
+def obtener_pedido(
+    conn: sqlite3.Connection, pedido_id: int, cliente_id: int
+) -> sqlite3.Row | None:
+    """Devuelve el pedido solo si es del cliente. Ajeno e inexistente dan lo mismo: None."""
+    return conn.execute(
+        "SELECT id, cliente_id, producto, talla, estado, fecha_entrega"
+        " FROM pedidos WHERE id = ? AND cliente_id = ?",
+        (pedido_id, cliente_id),
+    ).fetchone()
+
+
+def existe_cliente(conn: sqlite3.Connection, cliente_id: int) -> bool:
+    fila = conn.execute("SELECT 1 FROM clientes WHERE id = ?", (cliente_id,)).fetchone()
+    return fila is not None
+
+
+def insertar_registro(
+    conn: sqlite3.Connection,
+    fecha: str,
+    cliente_id: int | None,
+    accion: str,
+    detalle: str | None = None,
+) -> None:
+    with conn:
+        conn.execute(
+            "INSERT INTO registro (fecha, cliente_id, accion, detalle) VALUES (?, ?, ?, ?)",
+            (fecha, cliente_id, accion, detalle),
+        )
+
+
+def listar_registro(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, fecha, cliente_id, accion, detalle FROM registro ORDER BY id"
+    ).fetchall()
