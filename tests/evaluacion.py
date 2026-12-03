@@ -384,7 +384,8 @@ def main(
     if not args.si and entrada("¿Ejecutar con la API real? [s/N] ").strip().lower() not in {"s", "si", "sí"}:
         salida("Cancelado: no se ha llamado a la API.")
         return 1
-    with tempfile.TemporaryDirectory() as tmp:
+    # En Windows, ChromaDB mantiene archivos abiertos: un fallo al borrar no debe impedir guardar.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         directorio = Path(tmp)
         coleccion = rag.abrir_coleccion(directorio / "chroma")
         incrustar = embebedor or rag.embeber_con_fastembed
