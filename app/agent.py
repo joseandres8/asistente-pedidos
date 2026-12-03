@@ -1,12 +1,13 @@
 """Bucle de tool use con el SDK de Anthropic. El cliente de la API se inyecta."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from app import db, tools
 
 MAX_VUELTAS = 5
-MAX_TOKENS = 1024
+# El razonamiento de los modelos 5.5 cuenta dentro de max_tokens: con 1024 podía quedarse sin texto.
+MAX_TOKENS = 4096
 MENSAJE_LIMITE = "No he podido completar la consulta. Inténtalo de nuevo o reformula la pregunta."
 MENSAJE_VACIO = "No he podido generar una respuesta. Inténtalo de nuevo o reformula la pregunta."
 
@@ -33,10 +34,20 @@ class ClienteLLM(Protocol):
 class Respuesta:
     texto: str
     fuentes: list[str] = field(default_factory=list)
+    tokens_entrada: int = 0  # suma de todas las vueltas, según `usage` de la API
+    tokens_salida: int = 0
+
+    @property
+    def tokens(self) -> int:
+        return self.tokens_entrada + self.tokens_salida
 
 
 def _texto(contenido: list[Any]) -> str:
     return "".join(b.text for b in contenido if b.type == "text").strip()
+
+
+def _uso(respuesta: Any, campo: str) -> int:
+    return int(getattr(getattr(respuesta, "usage", None), campo, 0) or 0)
 
 
 def _final(respuesta: Any, fuentes: list[str], ctx: tools.Contexto, mensaje: str) -> Respuesta:
@@ -54,6 +65,7 @@ def responder(mensaje: str, ctx: tools.Contexto, cliente: ClienteLLM, modelo: st
     """Máximo MAX_VUELTAS llamadas al modelo; si sigue pidiendo herramientas, se corta."""
     conversacion: list[dict[str, Any]] = [{"role": "user", "content": mensaje}]
     fuentes: list[str] = []
+    entrada = salida = 0
     for _ in range(MAX_VUELTAS):
         respuesta = cliente.messages.create(
             model=modelo,
@@ -62,10 +74,13 @@ def responder(mensaje: str, ctx: tools.Contexto, cliente: ClienteLLM, modelo: st
             tools=tools.HERRAMIENTAS,
             messages=conversacion,
         )
+        entrada += _uso(respuesta, "input_tokens")
+        salida += _uso(respuesta, "output_tokens")
         llamadas = [b for b in respuesta.content if b.type == "tool_use"]
         if respuesta.stop_reason != "tool_use" or not llamadas:
             # Sin llamadas que atender se termina: un mensaje de usuario vacío lo rechaza la API.
-            return _final(respuesta, fuentes, ctx, mensaje)
+            final = _final(respuesta, fuentes, ctx, mensaje)
+            return replace(final, tokens_entrada=entrada, tokens_salida=salida)
         conversacion.append({"role": "assistant", "content": respuesta.content})
         resultados: list[dict[str, Any]] = []
         for bloque in llamadas:
@@ -82,4 +97,4 @@ def responder(mensaje: str, ctx: tools.Contexto, cliente: ClienteLLM, modelo: st
             )
         conversacion.append({"role": "user", "content": resultados})
     db.insertar_registro(ctx.conn, ctx.ahora(), ctx.cliente_id, "limite_vueltas", mensaje[:200])
-    return Respuesta(MENSAJE_LIMITE)
+    return Respuesta(MENSAJE_LIMITE, tokens_entrada=entrada, tokens_salida=salida)

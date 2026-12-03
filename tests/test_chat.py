@@ -136,3 +136,9 @@ def test_el_arranque_falla_si_falta_configuracion(monkeypatch: pytest.MonkeyPatc
     with pytest.raises(config.ErrorConfig, match="ANTHROPIC_API_KEY"):
         with TestClient(main.app):
             pass
+
+
+def test_el_cliente_de_anthropic_tiene_timeout_propio() -> None:
+    main._cliente_anthropic.cache_clear()
+    assert main._cliente_anthropic("clave-de-prueba").timeout == main.TIMEOUT_API_S
+    main._cliente_anthropic.cache_clear()

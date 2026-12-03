@@ -12,15 +12,19 @@ from tests.test_rag import CARPETA, UMBRAL_FALSO, embebedor_falso
 FECHA = "2026-12-03T10:00:00"
 
 
-def texto(contenido: str) -> SimpleNamespace:
+def uso(entrada: int, salida: int) -> SimpleNamespace:
+    return SimpleNamespace(input_tokens=entrada, output_tokens=salida)
+
+
+def texto(contenido: str, usage: SimpleNamespace | None = None) -> SimpleNamespace:
     return SimpleNamespace(
-        stop_reason="end_turn", content=[SimpleNamespace(type="text", text=contenido)]
+        stop_reason="end_turn", content=[SimpleNamespace(type="text", text=contenido)], usage=usage
     )
 
 
-def usar(nombre: str, argumentos: dict[str, Any], id: str = "t1") -> SimpleNamespace:
+def usar(nombre: str, argumentos: dict[str, Any], id: str = "t1", usage: SimpleNamespace | None = None) -> SimpleNamespace:
     bloque = SimpleNamespace(type="tool_use", id=id, name=nombre, input=argumentos)
-    return SimpleNamespace(stop_reason="tool_use", content=[bloque])
+    return SimpleNamespace(stop_reason="tool_use", content=[bloque], usage=usage)
 
 
 class ClienteFalso:
@@ -165,3 +169,32 @@ def test_el_prompt_menciona_todas_las_herramientas_y_que_la_solicitud_queda_pend
     for herramienta in tools.HERRAMIENTAS:
         assert herramienta["name"] in agent.PROMPT_SISTEMA
     assert "pendiente" in agent.PROMPT_SISTEMA and "aprobada" in agent.PROMPT_SISTEMA
+
+
+def test_suma_los_tokens_de_todas_las_vueltas(ctx) -> None:
+    cliente = ClienteFalso([
+        usar("buscar_documentos", {"pregunta": "¿Cómo lavo el maillot?"}, usage=uso(700, 60)),
+        texto("A 30 °C.", usage=uso(1200, 40)),
+    ])
+    r = agent.responder("x", ctx, cliente, "m")
+    assert (r.tokens_entrada, r.tokens_salida, r.tokens) == (1900, 100, 2000)
+
+
+def test_los_tokens_se_cuentan_tambien_al_cortar_por_vueltas(ctx) -> None:
+    cliente = ClienteFalso([usar("buscar_documentos", {"pregunta": "lavar maillot"}, usage=uso(100, 10))], repetir_ultima=True)
+    r = agent.responder("hola", ctx, cliente, "m")
+    assert r.texto == agent.MENSAJE_LIMITE and r.tokens == 5 * 110
+
+
+def test_los_tokens_se_cuentan_con_respuesta_vacia(ctx) -> None:
+    vacia = SimpleNamespace(stop_reason="max_tokens", content=[], usage=uso(300, 4096))
+    r = agent.responder("hola", ctx, ClienteFalso([vacia]), "m")
+    assert r.texto == agent.MENSAJE_VACIO and r.tokens == 4396
+
+
+def test_sin_usage_los_tokens_son_cero(ctx) -> None:
+    assert agent.responder("hola", ctx, ClienteFalso([texto("Hola.")]), "m").tokens == 0
+
+
+def test_el_limite_de_tokens_por_respuesta_deja_sitio_al_razonamiento() -> None:
+    assert agent.MAX_TOKENS >= 4096

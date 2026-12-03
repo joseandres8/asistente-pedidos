@@ -69,9 +69,12 @@ def obtener_umbral() -> float:
     return rag.UMBRAL_DISTANCIA
 
 
+TIMEOUT_API_S = 60.0  # el valor por defecto del SDK son 10 minutos: una llamada colgada ocuparía un hilo
+
+
 @cache
 def _cliente_anthropic(api_key: str) -> anthropic.Anthropic:
-    return anthropic.Anthropic(api_key=api_key)
+    return anthropic.Anthropic(api_key=api_key, timeout=TIMEOUT_API_S)
 
 
 def obtener_cliente_llm(config: Annotated[Config, Depends(obtener_config)]) -> agent.ClienteLLM:
