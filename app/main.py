@@ -173,14 +173,26 @@ def _token_valido(recibido: str | None, esperado: str) -> bool:
 def decidir_solicitud(
     solicitud_id: Annotated[int, Path(ge=1, le=db.ID_MAXIMO)],
     peticion: PeticionDecision,
+    solicitud_http: Request,
+    limitador: Annotated[Limitador, Depends(obtener_limitador)],
     config: Annotated[Config, Depends(obtener_config)],
     conn: Annotated[sqlite3.Connection, Depends(obtener_conn)],
     x_admin_token: Annotated[str | None, Header()] = None,
 ) -> RespuestaDecision:
     # Primero la autenticación: sin token válido no se revela ni si la solicitud existe.
+    # Bloqueado un origen tras varios fallos, se rechaza todo (incluso el token correcto): si no,
+    # quien prueba a ciegas podría seguir adivinando. Mientras dura el bloqueo no se escribe nada.
+    origen = f"token:{_origen(solicitud_http)}"
+    espera = limitador.segundos_bloqueado(origen)
+    if espera:
+        raise _demasiadas("Demasiados intentos con un token no válido.", espera)
     if not _token_valido(x_admin_token, config.admin_token):
+        bloqueado_ahora = limitador.registrar_fallo(origen)
         db.insertar_registro(conn, tools.ahora_iso(), None, "decision_denegada", f"solicitud {solicitud_id}")
+        if bloqueado_ahora:  # una sola fila por bloqueo, sin guardar la dirección del origen
+            db.insertar_registro(conn, tools.ahora_iso(), None, "decision_bloqueada", "demasiados intentos con un token no válido")
         raise HTTPException(status_code=401, detail="Token de administración no válido.")
+    limitador.limpiar_fallos(origen)
     solicitud = db.obtener_solicitud(conn, solicitud_id)
     if solicitud is None:
         db.insertar_registro(conn, tools.ahora_iso(), None, "decision_solicitud_inexistente", f"solicitud {solicitud_id}")
