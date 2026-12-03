@@ -26,13 +26,14 @@ Fuera: `solicitar_cambio_talla`, aprobaciones y `ADMIN_TOKEN` (día 4); evaluaci
 - [x] Modelo de fastembed cargado una vez por proceso (antes, en cada llamada) — test en test_rag
 - [x] README actualizado (días 1-3, uso, aviso de que `X-Cliente-Id` no es autenticación real)
 - [ ] Probar `/chat` con la API real y el modelo real (necesita `ANTHROPIC_API_KEY`)
-- [ ] Revisión exigente del día (docs/PROMPTS.md)
+- [x] Revisión exigente del día (docs/PROMPTS.md). Arreglados con test: ids fuera de rango (500 → 422 / error controlado), respuesta vacía (mensaje fijo + registro `respuesta_vacia`), `tool_use` sin bloques de herramienta. Test de fuentes reforzado.
+  - Pendiente, anotado para otros días: el registro no distingue pedido ajeno de inexistente y puede inflarse (día 4); sin timeout ni límite por cliente en la API (día 5); indexar al arrancar con `lifespan` en vez de en la primera petición; 503 claro si falta configuración.
 
 ## Evidence
-- 2026-12-03 `python -m pytest`: 68 passed (26 de los días 1-2 + 42 del día 3), Python 3.13.
+- 2026-12-03 `python -m pytest`: 81 passed (26 de los días 1-2 + 55 del día 3), Python 3.13. Antes de la revisión: 68.
 - Test pedido en el plan: un cliente no puede ver el pedido de otro, comprobado en la herramienta, en el agente y en `/chat`, incluso si el modelo pasa `cliente_id` en los argumentos.
 - Los tests usan umbral propio del embebedor falso (0.9); el de producción (0.76) no se ejercita con el modelo real en tests.
 - Sin ejecutar con la API real ni con `uvicorn`: no había clave en la sesión.
 
 ## Next
-Probar `/chat` a mano con clave y modelo reales; revisión del día; después, día 4 (cambio de talla con aprobación) en una rama nueva.
+Probar `/chat` a mano con clave y modelo reales; después, día 4 (cambio de talla con aprobación) en una rama nueva.
