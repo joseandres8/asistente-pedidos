@@ -159,3 +159,9 @@ def test_tool_use_sin_bloques_de_herramienta_termina_sin_mensaje_vacio(ctx) -> N
     r = agent.responder("hola", ctx, cliente, "m")
     assert r.texto == "Un momento."
     assert len(cliente.llamadas) == 1  # no se envió un mensaje de usuario con contenido vacío
+
+
+def test_el_prompt_menciona_todas_las_herramientas_y_que_la_solicitud_queda_pendiente() -> None:
+    for herramienta in tools.HERRAMIENTAS:
+        assert herramienta["name"] in agent.PROMPT_SISTEMA
+    assert "pendiente" in agent.PROMPT_SISTEMA and "aprobada" in agent.PROMPT_SISTEMA
