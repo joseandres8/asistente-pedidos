@@ -199,8 +199,8 @@ Configuración de un cliente MCP que lance procesos locales (por ejemplo Claude 
       "env": {"PYTHONPATH": "/ruta/al/proyecto", "MCP_CLIENTE_ID": "1"}
     }}}
 
-Probado con el cliente MCP del propio SDK (en memoria y lanzando el proceso real por `stdio`, con el modelo de
-embeddings real). No lo he probado con Claude Desktop. Al servir, nada se escribe por la salida estándar: es el protocolo.
+Probado solo con el cliente MCP del propio SDK (en memoria y lanzando el proceso real por `stdio`, con el modelo de
+embeddings real). Al servir, nada se escribe por la salida estándar: es el protocolo.
 
 ## Docker
     docker build -t rampa .
@@ -223,7 +223,7 @@ sin publicarla. Verificada en GitHub Actions (los 3 jobs en verde). Las acciones
 ## Estado
 - [x] Datos, RAG con citas, consulta de pedidos y cambio de talla con aprobación
 - [x] Evaluación con la API real y límites de uso
-- [x] MCP, Docker y CI (imagen, MCP y CI verificados; falta probar el MCP con Claude Desktop)
+- [x] MCP, Docker y CI (imagen, MCP y CI verificados)
 
 ## Licencia
 [MIT](LICENSE) para el código del proyecto. Las carpetas del arnés de desarrollo (`.agents`, `.claude`, `.codex`)
