@@ -98,3 +98,26 @@ def test_formatear_fuentes_sin_repetidos() -> None:
     g = rag.Fragmento("tallas.md", "Cómo medirte", "t")
     resultados = [rag.Resultado(f, 0.1), rag.Resultado(g, 0.2), rag.Resultado(f, 0.3)]
     assert rag.formatear_fuentes(resultados) == ["lavado.md#Maillots", "tallas.md#Cómo medirte"]
+
+
+def test_embebedor_real_carga_el_modelo_una_sola_vez(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+
+    class ModeloFalso:
+        creados = 0
+
+        def __init__(self, nombre: str) -> None:
+            ModeloFalso.creados += 1
+
+        def embed(self, textos: list[str]):
+            return [types.SimpleNamespace(tolist=lambda: [1.0, 0.0]) for _ in textos]
+
+    monkeypatch.setitem(sys.modules, "fastembed", types.SimpleNamespace(TextEmbedding=ModeloFalso))
+    rag._cargar_modelo.cache_clear()
+    try:
+        assert rag.embeber_con_fastembed(["a", "b"]) == [[1.0, 0.0], [1.0, 0.0]]
+        rag.embeber_con_fastembed(["c"])
+        assert ModeloFalso.creados == 1
+    finally:
+        rag._cargar_modelo.cache_clear()

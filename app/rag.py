@@ -6,6 +6,7 @@ El embebedor se inyecta: los tests usan uno falso y no descargan ningún modelo.
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 import chromadb
@@ -64,12 +65,17 @@ def cargar_fragmentos(carpeta: Path) -> list[Fragmento]:
     return fragmentos
 
 
-def embeber_con_fastembed(textos: list[str]) -> list[list[float]]:
-    """Embebedor real. Importa fastembed al usarlo para no cargarlo en los tests."""
+@cache
+def _cargar_modelo():  # type: ignore[no-untyped-def]
+    """Carga el modelo una sola vez por proceso. Importa fastembed aquí para no cargarlo en los tests."""
     from fastembed import TextEmbedding
 
-    modelo = TextEmbedding(MODELO_EMBEDDINGS)
-    return [vector.tolist() for vector in modelo.embed(textos)]
+    return TextEmbedding(MODELO_EMBEDDINGS)
+
+
+def embeber_con_fastembed(textos: list[str]) -> list[list[float]]:
+    """Embebedor real."""
+    return [vector.tolist() for vector in _cargar_modelo().embed(textos)]
 
 
 def abrir_coleccion(ruta: Path) -> Collection:
