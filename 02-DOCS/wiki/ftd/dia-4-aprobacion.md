@@ -24,11 +24,15 @@ Fuera: límite de intentos del token y rate limit por cliente (día 5); evaluaci
   - Aprobar solo cambia el estado de la solicitud, no `pedidos.talla` (decisión del usuario, para no inventar comportamiento).
 - [x] El modelo no tiene ninguna herramienta de aprobación (test sobre la lista y flujo completo cliente → solicitud → persona)
 - [x] Prompt actualizado; README y esta nota
+- [x] Revisión exigente del día 4. Arreglados con test: `repr(Config)` filtraba la clave de API y el token (`repr=False`); `ADMIN_TOKEN` de al menos 32 caracteres; `IntegrityError` solo se trata como carrera si hay solicitud activa; decisiones simultáneas con 8 hilos (gana una).
+  - Decisión 3: el plazo se aplica al pedir, no al aprobar (documentado en el README).
+  - Decisión 4: herramienta de solo lectura `consultar_solicitud`, filtrada por cliente (mini-paso aparte).
+  - Anotado, sin tocar: token compartido sin identidad de quien decide; HTTPS en producción; `database is locked` bajo carga sin verificar (día 7); registro inflable por intentos de token (día 5).
 
 ## Evidence
-- 2026-12-03 `python -m pytest`: 168 passed en Python 3.13 y 3.14 (142 al terminar el día 3 + 26 del día 4).
+- 2026-12-03 `python -m pytest`: 185 passed en Python 3.13 y 3.14 (142 al terminar el día 3 + 43 del día 4: 26 del plan, 17 de la revisión y `consultar_solicitud`).
 - 2026-12-03 `uvicorn` real con la base demo: sin token 401, token incorrecto 401, `X-Cliente-Id` como credencial 401, aprobar 200, repetir 409, solicitud 77 404, `{"aprobar":"yes"}` 422. El registro guarda `decision_denegada` ×3, `solicitud_aprobada`, `decision_ya_tomada`, `decision_solicitud_inexistente`, sin el token.
 - Sin verificar: una conversación real con Claude que cree la solicitud (no hay clave válida en la sesión).
 
 ## Next
-Revisión exigente del día 4; después, día 5: evaluación con la API real (20 casos), medir el prompt frente al umbral 0.76, límite de intentos del token y de peticiones por cliente, timeout de la API.
+Día 5: evaluación con la API real (20 casos), medir el prompt frente al umbral 0.76, límite de intentos del token y de peticiones por cliente, timeout de la API.

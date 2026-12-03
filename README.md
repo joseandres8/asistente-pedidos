@@ -46,7 +46,8 @@ Si PowerShell no deja activar el entorno:
 - [ ] Día 7: MCP, Docker y CI
 
 ## Uso
-Variables en `.env`: `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` y `ADMIN_TOKEN` (una cadena larga y aleatoria; sin ella la app no arranca).
+Variables en `.env`: `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` y `ADMIN_TOKEN` (al menos 32 caracteres; sin él la app no arranca).
+Para generarlo: `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 
     python -m app.datos_demo          # crea data/rampa.db con datos inventados
     uvicorn app.main:app --reload
@@ -88,3 +89,8 @@ cualquiera que conozca un id puede usarlo.
   El token se comprueba antes de revelar si la solicitud existe. Cada acción y cada rechazo queda en `registro`,
   sin guardar nunca el token; el registro distingue pedido ajeno de inexistente, aunque el modelo recibe el mismo mensaje.
 - Límites conocidos: sin límite de intentos para el token ni de peticiones por cliente (día 5).
+- El plazo de 30 días se comprueba **al pedir** el cambio, no al aprobarlo: la demora de la revisión no es culpa del cliente.
+  La persona que aprueba siempre puede rechazar. Descartado: revalidar el plazo al aprobar.
+- El cliente puede consultar el estado de sus solicitudes (`consultar_solicitud`, solo lectura, filtrada por cliente).
+- Límites conocidos del endpoint de decisión: el token es compartido y el registro no guarda quién decidió; el token
+  viaja en una cabecera, así que en producción hace falta HTTPS; sin límite de intentos (día 5).
