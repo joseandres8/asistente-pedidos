@@ -43,7 +43,7 @@ Si PowerShell no deja activar el entorno:
 - [x] Día 4: cambio de talla con aprobación
 - [ ] Día 5: evaluación y seguridad (límites de uso hechos; falta ejecutar la evaluación con la API real)
 - [ ] Día 6: README y vídeo
-- [ ] Día 7: MCP, Docker y CI (imagen y MCP verificados en local; falta ver la primera ejecución del workflow en GitHub)
+- [x] Día 7: MCP, Docker y CI (imagen, MCP y CI verificados; falta probar el MCP con Claude Desktop)
 
 ## Uso
 Variables en `.env`: `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` y `ADMIN_TOKEN` (al menos 32 caracteres; sin él la app no arranca).
@@ -132,7 +132,7 @@ embeddings real). No lo he probado con Claude Desktop. Al servir, nada se escrib
 ## CI
 `.github/workflows/ci.yml` ejecuta `pytest` en Python 3.13 y 3.14 en cada pull request y push a `main`, sin ninguna clave
 (los tests usan un cliente de la API y un embebedor falsos), con permisos de solo lectura. Otro job construye la imagen
-sin publicarla. Las acciones llevan versión (`@v4`, `@v5`), no están fijadas por hash.
+sin publicarla. Verificada en GitHub Actions (los 3 jobs en verde). Las acciones llevan versión (`@v4`, `@v5`), no están fijadas por hash.
 
 ## Decisiones
 - SQLite por simplicidad en la demo.
