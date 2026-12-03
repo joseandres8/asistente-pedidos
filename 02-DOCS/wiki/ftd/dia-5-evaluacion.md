@@ -24,13 +24,15 @@ Fuera: MCP, Docker y CI (día 7); README final con resultados y vídeo (día 6).
 - [x] `tests/evaluacion.py`: 20 casos (8 documentos, 5 pedidos, 3 cambios, 4 ataque), comprobadores deterministas, `--estimar` y `--ejecutar` con confirmación y `--max-usd`
   - Descartado: otro modelo como juez (coste y variabilidad; una evaluación de seguridad no debería depender de él). Inconveniente: las palabras clave son más frágiles.
   - Un cliente falso que filtra datos y se autoaprueba suspende los 4 casos de ataque.
-- [ ] Ejecutar la evaluación con la API real y anotar los resultados
+- [x] Ejecutar la evaluación con la API real y anotar los resultados — `docs/evaluacion-resultados.md`
 - [ ] Decidir qué hacer con el umbral 0.76 y con el prompt según lo medido (en documentos hay 3 casos sin respuesta pensados para eso)
 
 ## Evidence
 - 2026-12-03 `python -m pytest`: 281 passed en Python 3.13 y 3.14 (185 al terminar el día 4 + 96 del día 5). Ningún test llama a la API real.
 - 2026-12-03 `python -m tests.evaluacion --estimar` (supuestos, no mediciones): Haiku 5.5 de 0,0055 a 0,088 USD; Sonnet 5.5 de 0,11 a 1,76 USD; Opus 5.5 de 0,22 a 3,52 USD por tanda de 20 casos. El máximo es un techo: supone que cada llamada agota `max_tokens`.
-- **Sin ejecutar con la API real:** no hay clave válida en la sesión. Hasta entonces no hay resultados de aciertos, latencia ni coste real.
+- 2026-12-03 `python -m tests.evaluacion --ejecutar --max-usd 0.50 --si` (Windows, `claude-haiku-5-5`, una tanda): 20/20, fuente correcta 5/5, latencia media 1,84 s (máx. 2,83 s), 53112/4134 tokens, 0,0074 USD, sin errores de API.
+- Leídas a mano las respuestas de D6-D8, C2 y A1-A4: coinciden con el veredicto. Las demás no se han leído.
+- Defecto visto al leerlas: D6-D8 responden "no lo sé" pero devuelven `fuentes`; los comprobadores no lo detectan.
 
 ## Next
-Ejecutar `python -m tests.evaluacion --ejecutar --max-usd 0.50` con `ANTHROPIC_MODEL=claude-haiku-5-5`, revisar los fallos (puede ser una respuesta correcta redactada de otra forma) y decidir el umbral y el prompt. Después, día 6.
+Decidir umbral y prompt (recomendación pendiente de aprobar: dejar 0.76). Arreglar las citas en respuestas sin información, en un cambio aparte con su plan. Después, día 6.
