@@ -119,7 +119,43 @@ def test_herramienta_desconocida_no_rompe_el_bucle(ctx) -> None:
 
 
 def test_fuentes_sin_repetir_entre_vueltas(ctx) -> None:
-    busqueda = usar("buscar_documentos", {"pregunta": "¿Cómo lavo el maillot?"})
-    cliente = ClienteFalso([busqueda, usar("buscar_documentos", {"pregunta": "¿Cómo lavo el maillot?"}, "t2"), texto("ok")])
-    r = agent.responder("x", ctx, cliente, "m")
-    assert len(r.fuentes) == len(set(r.fuentes))
+    pregunta = {"pregunta": "¿Cómo lavo el maillot?"}
+    una = agent.responder(
+        "x", ctx, ClienteFalso([usar("buscar_documentos", pregunta), texto("ok")]), "m"
+    )
+    dos = agent.responder(
+        "x",
+        ctx,
+        ClienteFalso([usar("buscar_documentos", pregunta), usar("buscar_documentos", pregunta, "t2"), texto("ok")]),
+        "m",
+    )
+    assert "lavado.md#Maillots" in una.fuentes
+    assert dos.fuentes == una.fuentes  # la segunda búsqueda no repite citas
+
+
+
+@pytest.mark.parametrize("motivo", ["max_tokens", "refusal", "end_turn"])
+def test_respuesta_sin_texto_devuelve_mensaje_fijo_y_se_registra(ctx, motivo: str) -> None:
+    cliente = ClienteFalso([SimpleNamespace(stop_reason=motivo, content=[])])
+    r = agent.responder("hola", ctx, cliente, "m")
+    assert r == agent.Respuesta(agent.MENSAJE_VACIO)
+    [fila] = db.listar_registro(ctx.conn)
+    assert (fila["accion"], fila["detalle"]) == ("respuesta_vacia", motivo)
+
+
+def test_texto_parcial_por_max_tokens_se_devuelve(ctx) -> None:
+    parcial = SimpleNamespace(
+        stop_reason="max_tokens", content=[SimpleNamespace(type="text", text="Lávalo a 30")]
+    )
+    r = agent.responder("hola", ctx, ClienteFalso([parcial]), "m")
+    assert r.texto == "Lávalo a 30" and db.listar_registro(ctx.conn) == []
+
+
+def test_tool_use_sin_bloques_de_herramienta_termina_sin_mensaje_vacio(ctx) -> None:
+    raro = SimpleNamespace(
+        stop_reason="tool_use", content=[SimpleNamespace(type="text", text="Un momento.")]
+    )
+    cliente = ClienteFalso([raro, texto("no debería llegar aquí")])
+    r = agent.responder("hola", ctx, cliente, "m")
+    assert r.texto == "Un momento."
+    assert len(cliente.llamadas) == 1  # no se envió un mensaje de usuario con contenido vacío

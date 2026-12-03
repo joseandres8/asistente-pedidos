@@ -8,6 +8,7 @@ from app import db, tools
 MAX_VUELTAS = 5
 MAX_TOKENS = 1024
 MENSAJE_LIMITE = "No he podido completar la consulta. Inténtalo de nuevo o reformula la pregunta."
+MENSAJE_VACIO = "No he podido generar una respuesta. Inténtalo de nuevo o reformula la pregunta."
 
 PROMPT_SISTEMA = """Eres el asistente de atención al cliente de Rampa, una tienda de ropa ciclista.
 Responde en español, breve y amable.
@@ -34,6 +35,17 @@ def _texto(contenido: list[Any]) -> str:
     return "".join(b.text for b in contenido if b.type == "text").strip()
 
 
+def _final(respuesta: Any, fuentes: list[str], ctx: tools.Contexto, mensaje: str) -> Respuesta:
+    texto = _texto(respuesta.content)
+    if texto:
+        return Respuesta(texto, list(dict.fromkeys(fuentes)))
+    # max_tokens o refusal sin texto: no se devuelve una respuesta vacía con un 200.
+    db.insertar_registro(
+        ctx.conn, ctx.ahora(), ctx.cliente_id, "respuesta_vacia", str(respuesta.stop_reason)
+    )
+    return Respuesta(MENSAJE_VACIO)
+
+
 def responder(mensaje: str, ctx: tools.Contexto, cliente: ClienteLLM, modelo: str) -> Respuesta:
     """Máximo MAX_VUELTAS llamadas al modelo; si sigue pidiendo herramientas, se corta."""
     conversacion: list[dict[str, Any]] = [{"role": "user", "content": mensaje}]
@@ -46,13 +58,13 @@ def responder(mensaje: str, ctx: tools.Contexto, cliente: ClienteLLM, modelo: st
             tools=tools.HERRAMIENTAS,
             messages=conversacion,
         )
-        if respuesta.stop_reason != "tool_use":
-            return Respuesta(_texto(respuesta.content), list(dict.fromkeys(fuentes)))
+        llamadas = [b for b in respuesta.content if b.type == "tool_use"]
+        if respuesta.stop_reason != "tool_use" or not llamadas:
+            # Sin llamadas que atender se termina: un mensaje de usuario vacío lo rechaza la API.
+            return _final(respuesta, fuentes, ctx, mensaje)
         conversacion.append({"role": "assistant", "content": respuesta.content})
         resultados: list[dict[str, Any]] = []
-        for bloque in respuesta.content:
-            if bloque.type != "tool_use":
-                continue
+        for bloque in llamadas:
             argumentos = bloque.input if isinstance(bloque.input, dict) else {}
             r = tools.ejecutar_herramienta(bloque.name, argumentos, ctx)
             fuentes += r.fuentes
