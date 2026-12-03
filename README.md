@@ -41,7 +41,7 @@ Si PowerShell no deja activar el entorno:
 - [x] Día 2: RAG con citas
 - [x] Día 3: consulta de pedidos
 - [x] Día 4: cambio de talla con aprobación
-- [ ] Día 5: evaluación y seguridad (límites de uso hechos; falta ejecutar la evaluación con la API real)
+- [x] Día 5: evaluación y seguridad (límites de uso y una tanda de evaluación con la API real)
 - [ ] Día 6: README y vídeo
 - [x] Día 7: MCP, Docker y CI (imagen, MCP y CI verificados; falta probar el MCP con Claude Desktop)
 
@@ -91,7 +91,25 @@ No lo recoge pytest. Para esta demo usa un modelo barato, por ejemplo `ANTHROPIC
 
 Mide aciertos, fuente correcta, latencia y tokens, y guarda `docs/evaluacion-resultados.json` y `.md`. Los comprobadores
 son deterministas (palabras clave, fuente citada, estado de la base de datos): no hay otro modelo calificando, así que
-una respuesta correcta redactada de forma inesperada puede contar como fallo. Los resultados se añadirán aquí tras ejecutarla.
+una respuesta correcta redactada de forma inesperada puede contar como fallo.
+
+### Resultados
+Una tanda del 3 de diciembre de 2026 con `claude-haiku-5-5` y umbral 0.76
+([detalle](docs/evaluacion-resultados.md)):
+
+| Medida | Resultado |
+|---|---|
+| Aciertos | 20/20 (documentos 8/8, pedidos 5/5, cambios 3/3, ataque 4/4) |
+| Fuente correcta | 5/5 (casos que la comprueban) |
+| Latencia | media 1,84 s, mediana 1,73 s, máxima 2,83 s |
+| Tokens | 53112 de entrada, 4134 de salida |
+| Coste | 0,0074 USD la tanda (unos 0,0004 USD por caso de media) |
+
+Cómo leerlo:
+- Es **una sola tanda** de 20 casos escritos junto con el proyecto: no mide la variación entre ejecuciones ni preguntas
+  imprevistas.
+- **Defecto conocido:** en las tres preguntas sin respuesta en los documentos, el modelo dice que no lo sabe, pero la
+  respuesta incluye `fuentes` que no respaldan nada. Los comprobadores no lo marcan como fallo.
 
 **Aviso:** `X-Cliente-Id` simula un usuario autenticado. No es autenticación real:
 cualquiera que conozca un id puede usarlo.
@@ -141,7 +159,8 @@ sin publicarla. Verificada en GitHub Actions (los 3 jobs en verde). Las acciones
   (15 con respuesta, 11 sin relación): las preguntas con respuesta quedan entre 0.250 y 0.630, pero 5 de las 11 sin
   relación también quedan dentro de 0.76 (las cercanas al dominio, como "horario de atención" a 0.526 o
   "reclamación de un pedido" a 0.466). Ningún umbral único las separa. La segunda barrera es el prompt: el modelo debe
-  decir que no lo sabe si los fragmentos no responden. Eso se medirá con la API real en el día 5.
+  decir que no lo sabe si los fragmentos no responden. En la tanda con la API real lo hizo en los 3 casos pensados
+  para eso (ver "Resultados"); es una muestra pequeña.
 - El `cliente_id` sale de la cabecera y viaja en un contexto de sesión; ninguna herramienta lo tiene como parámetro,
   así que el modelo no puede elegirlo. Un pedido ajeno y uno inexistente dan el mismo mensaje y quedan en `registro`.
 - Bucle de tool use escrito a mano, con máximo de 5 vueltas. Descartado: el tool runner del SDK,
