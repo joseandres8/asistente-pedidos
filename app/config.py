@@ -16,6 +16,7 @@ class ErrorConfig(RuntimeError):
 class Config:
     modelo: str
     api_key: str
+    admin_token: str
     ruta_db: Path = RAIZ / "data" / "rampa.db"
     carpeta_documentos: Path = RAIZ / "data" / "documentos"
     ruta_chroma: Path = RAIZ / "data" / "chroma"
@@ -33,4 +34,5 @@ def cargar_config(entorno: Mapping[str, str] | None = None) -> Config:
     return Config(
         modelo=_obligatoria(entorno, "ANTHROPIC_MODEL"),
         api_key=_obligatoria(entorno, "ANTHROPIC_API_KEY"),
+        admin_token=_obligatoria(entorno, "ADMIN_TOKEN"),
     )

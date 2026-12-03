@@ -17,7 +17,7 @@ from app import cambios, db, rag
 MAX_DETALLE = 200
 
 
-def _ahora() -> str:
+def ahora_iso() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
@@ -30,7 +30,7 @@ class Contexto:
     embebedor: rag.Embebedor
     cliente_id: int
     umbral: float = rag.UMBRAL_DISTANCIA
-    ahora: Callable[[], str] = field(default=_ahora)
+    ahora: Callable[[], str] = field(default=ahora_iso)
     hoy: Callable[[], date] = field(default=date.today)
 
 

@@ -1,36 +1,10 @@
-from collections.abc import Iterator
-from datetime import date
-from pathlib import Path
-
 import anthropic
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, datos_demo, db, main, rag
+from app import config, db, main
 from tests.test_agent import ClienteFalso, texto, usar
-from tests.test_rag import CARPETA, UMBRAL_FALSO, embebedor_falso
-
-
-@pytest.fixture
-def api(tmp_path: Path) -> Iterator[TestClient]:
-    ruta_db = tmp_path / "rampa.db"
-    datos_demo.crear_base_demo(ruta_db, date.today())
-    cfg = config.Config(modelo="modelo-falso", api_key="sin-clave", ruta_db=ruta_db)
-    coleccion = rag.abrir_coleccion(tmp_path / "chroma")
-    rag.indexar(CARPETA, coleccion, embebedor_falso)
-    main.app.dependency_overrides.update(
-        {
-            main.obtener_config: lambda: cfg,
-            main.obtener_coleccion: lambda: coleccion,
-            main.obtener_embebedor: lambda: embebedor_falso,
-            main.obtener_umbral: lambda: UMBRAL_FALSO,
-        }
-    )
-    cliente = TestClient(main.app)
-    cliente.ruta_db = ruta_db  # type: ignore[attr-defined]
-    yield cliente
-    main.app.dependency_overrides.clear()
 
 
 def con_modelo(guion: list, repetir: bool = False) -> ClienteFalso:
@@ -145,7 +119,7 @@ def test_fallo_de_la_api_se_registra_en_el_log_sin_contenido(api, caplog) -> Non
 
 
 def test_el_arranque_indexa_una_vez(monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = config.Config(modelo="m", api_key="k")
+    cfg = config.Config(modelo="m", api_key="k", admin_token="t")
     indexados: list[config.Config] = []
     monkeypatch.setattr(main, "obtener_config", lambda: cfg)
     monkeypatch.setattr(main, "_coleccion_indexada", indexados.append)

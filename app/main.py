@@ -1,16 +1,16 @@
+import hmac
 import logging
 import sqlite3
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from datetime import datetime
 from functools import cache
 from typing import Annotated
 
 import anthropic
 from chromadb.api.models.Collection import Collection
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import Depends, FastAPI, Header, HTTPException, Path
+from pydantic import BaseModel, Field, StrictBool
 
 from app import agent, db, rag, tools
 from app.config import Config, cargar_config
@@ -104,7 +104,7 @@ def chat(
 ) -> RespuestaChat:
     if not db.existe_cliente(conn, x_cliente_id):
         db.insertar_registro(
-            conn, datetime.now().isoformat(timespec="seconds"), x_cliente_id, "cliente_desconocido", None
+            conn, tools.ahora_iso(), x_cliente_id, "cliente_desconocido", None
         )
         raise HTTPException(status_code=401, detail="Cliente no válido.")
     ctx = tools.Contexto(conn, coleccion, embebedor, x_cliente_id, umbral=umbral)
@@ -115,3 +115,47 @@ def chat(
         log.error("Falla la API de Anthropic: %s (estado %s)", type(error).__name__, getattr(error, "status_code", None))
         raise HTTPException(status_code=502, detail="El asistente no está disponible ahora.")
     return RespuestaChat(respuesta=resultado.texto, fuentes=resultado.fuentes)
+
+
+# --- Decisión sobre las solicitudes: la toma una persona, no el modelo ---
+
+
+class PeticionDecision(BaseModel):
+    aprobar: StrictBool  # estricto: "yes" o 1 no cuentan como aprobación
+
+
+class RespuestaDecision(BaseModel):
+    id: int
+    estado: str
+
+
+def _token_valido(recibido: str | None, esperado: str) -> bool:
+    return recibido is not None and hmac.compare_digest(recibido.encode(), esperado.encode())
+
+
+@app.post("/solicitudes/{solicitud_id}/decision")
+def decidir_solicitud(
+    solicitud_id: Annotated[int, Path(ge=1, le=db.ID_MAXIMO)],
+    peticion: PeticionDecision,
+    config: Annotated[Config, Depends(obtener_config)],
+    conn: Annotated[sqlite3.Connection, Depends(obtener_conn)],
+    x_admin_token: Annotated[str | None, Header()] = None,
+) -> RespuestaDecision:
+    # Primero la autenticación: sin token válido no se revela ni si la solicitud existe.
+    if not _token_valido(x_admin_token, config.admin_token):
+        db.insertar_registro(conn, tools.ahora_iso(), None, "decision_denegada", f"solicitud {solicitud_id}")
+        raise HTTPException(status_code=401, detail="Token de administración no válido.")
+    solicitud = db.obtener_solicitud(conn, solicitud_id)
+    if solicitud is None:
+        db.insertar_registro(conn, tools.ahora_iso(), None, "decision_solicitud_inexistente", f"solicitud {solicitud_id}")
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada.")
+    if not db.decidir_solicitud(conn, solicitud_id, peticion.aprobar):
+        db.insertar_registro(
+            conn, tools.ahora_iso(), None, "decision_ya_tomada", f"solicitud {solicitud_id} ya estaba {solicitud['estado']}"
+        )
+        raise HTTPException(status_code=409, detail="La solicitud ya estaba decidida.")
+    estado = "aprobada" if peticion.aprobar else "rechazada"
+    db.insertar_registro(
+        conn, tools.ahora_iso(), None, f"solicitud_{estado}", f"solicitud {solicitud_id}, pedido {solicitud['pedido_id']}"
+    )
+    return RespuestaDecision(id=solicitud_id, estado=estado)
