@@ -4,7 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, db, main
-from tests.test_agent import ClienteFalso, texto, usar
+from app.limites import ConfigLimites, Limitador
+from tests.test_agent import ClienteFalso, texto, uso, usar
 
 
 def con_modelo(guion: list, repetir: bool = False) -> ClienteFalso:
@@ -142,3 +143,90 @@ def test_el_cliente_de_anthropic_tiene_timeout_propio() -> None:
     main._cliente_anthropic.cache_clear()
     assert main._cliente_anthropic("clave-de-prueba").timeout == main.TIMEOUT_API_S
     main._cliente_anthropic.cache_clear()
+
+
+# --- límites de uso ---
+
+
+def _con_limites(**limites) -> Limitador:
+    limitador = Limitador(ConfigLimites(**limites))
+    main.app.dependency_overrides[main.obtener_limitador] = lambda: limitador
+    return limitador
+
+
+def test_demasiadas_peticiones_por_minuto_dan_429_sin_llamar_al_modelo(api) -> None:
+    _con_limites(peticiones_por_minuto=2)
+    falso = con_modelo([texto("ok")], repetir=True)
+    assert pedir(api, "uno").status_code == 200
+    assert pedir(api, "dos").status_code == 200
+    r = pedir(api, "tres")
+    assert r.status_code == 429 and "Demasiadas" in r.json()["detail"]
+    assert 1 <= int(r.headers["Retry-After"]) <= 60
+    assert len(falso.llamadas) == 2
+    assert registro(api) == []  # un 429 no escribe en la base
+
+
+def test_el_limite_por_minuto_es_por_cliente(api) -> None:
+    _con_limites(peticiones_por_minuto=1)
+    con_modelo([texto("ok")], repetir=True)
+    assert pedir(api, "hola", cliente_id="1").status_code == 200
+    assert pedir(api, "hola", cliente_id="1").status_code == 429
+    assert pedir(api, "hola", cliente_id="2").status_code == 200
+
+
+def test_los_tokens_consumidos_se_descuentan_del_tope_diario(api) -> None:
+    limitador = _con_limites(tokens_dia_cliente=1000)
+    con_modelo([texto("ok", usage=uso(1200, 300))], repetir=True)
+    assert pedir(api, "uno").status_code == 200
+    assert limitador.tokens_usados(1) == 1500
+    r = pedir(api, "dos")
+    assert r.status_code == 429 and "límite diario" in r.json()["detail"]
+    assert int(r.headers["Retry-After"]) >= 1
+
+
+def test_el_tope_diario_de_un_cliente_no_corta_a_otro(api) -> None:
+    _con_limites(tokens_dia_cliente=1000)
+    con_modelo([texto("ok", usage=uso(900, 200))], repetir=True)
+    pedir(api, "uno", cliente_id="1")
+    assert pedir(api, "dos", cliente_id="1").status_code == 429
+    assert pedir(api, "hola", cliente_id="2").status_code == 200
+
+
+def test_el_tope_total_corta_a_todos(api) -> None:
+    _con_limites(tokens_dia_cliente=10_000, tokens_dia_total=1000)
+    con_modelo([texto("ok", usage=uso(900, 200))], repetir=True)
+    assert pedir(api, "uno", cliente_id="1").status_code == 200
+    r = pedir(api, "hola", cliente_id="2")
+    assert r.status_code == 429 and "servicio" in r.json()["detail"]
+
+
+def test_una_peticion_que_falla_no_suma_tokens(api) -> None:
+    class Roto:
+        def __init__(self) -> None:
+            self.messages = self
+
+        def create(self, **kwargs):
+            raise anthropic.APIConnectionError(request=httpx.Request("POST", "http://x"))
+
+    limitador = _con_limites()
+    main.app.dependency_overrides[main.obtener_cliente_llm] = lambda: Roto()
+    assert pedir(api, "hola").status_code == 502
+    assert limitador.tokens_usados(1) == 0
+
+
+def test_inundar_con_clientes_inexistentes_no_infla_el_registro(api) -> None:
+    _con_limites(fallos_max=3)
+    falso = con_modelo([texto("ok")], repetir=True)
+    estados = [pedir(api, "hola", cliente_id=str(90 + i)).status_code for i in range(6)]
+    assert estados == [401, 401, 401, 429, 429, 429]
+    assert registro(api) == ["cliente_desconocido"] * 3
+    assert falso.llamadas == []
+
+
+def test_el_bloqueo_por_ids_inexistentes_no_afecta_a_un_cliente_valido(api) -> None:
+    _con_limites(fallos_max=2)
+    con_modelo([texto("ok")], repetir=True)
+    for i in range(3):
+        pedir(api, "hola", cliente_id=str(90 + i))
+    assert pedir(api, "hola", cliente_id="99").status_code == 429
+    assert pedir(api, "hola", cliente_id="1").status_code == 200  # mismo origen, cliente real

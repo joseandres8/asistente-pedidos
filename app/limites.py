@@ -27,7 +27,7 @@ class ConfigLimites:
     peticiones_por_minuto: int = 10
     tokens_dia_cliente: int = 50_000
     tokens_dia_total: int = 200_000
-    fallos_token_max: int = 5
+    fallos_max: int = 5
     ventana_fallos_s: int = 900
 
 
@@ -101,11 +101,11 @@ class Limitador:
         with self._candado:
             ahora = self._reloj()
             fallos = self._fallos_vigentes(origen, ahora)
-            if len(fallos) < self._cfg.fallos_token_max:
+            if len(fallos) < self._cfg.fallos_max:
                 return 0
             return math.ceil(self._cfg.ventana_fallos_s - (ahora - fallos[0]))
 
-    def registrar_fallo_de_token(self, origen: str) -> bool:
+    def registrar_fallo(self, origen: str) -> bool:
         """Anota un fallo. Devuelve True solo en el que alcanza el máximo (para registrarlo una vez)."""
         with self._candado:
             ahora = self._reloj()
@@ -113,9 +113,9 @@ class Limitador:
                 self._purgar_origenes(ahora)
             fallos = self._fallos_vigentes(origen, ahora)
             fallos.append(ahora)
-            return len(fallos) == self._cfg.fallos_token_max
+            return len(fallos) == self._cfg.fallos_max
 
-    def limpiar_fallos_de_token(self, origen: str) -> None:
+    def limpiar_fallos(self, origen: str) -> None:
         with self._candado:
             self._fallos.pop(origen, None)
 

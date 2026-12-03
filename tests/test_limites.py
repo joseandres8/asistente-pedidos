@@ -137,37 +137,37 @@ def test_una_peticion_puede_pasarse_del_tope_pero_la_siguiente_se_corta(reloj) -
 
 
 def test_bloquea_tras_los_fallos_maximos_y_avisa_una_sola_vez(reloj) -> None:
-    lim = _limitador(reloj, fallos_token_max=3)
-    resultados = [lim.registrar_fallo_de_token("1.2.3.4") for _ in range(5)]
+    lim = _limitador(reloj, fallos_max=3)
+    resultados = [lim.registrar_fallo("1.2.3.4") for _ in range(5)]
     assert resultados == [False, False, True, False, False]
     assert 1 <= lim.segundos_bloqueado("1.2.3.4") <= 900
 
 
 def test_no_hay_bloqueo_por_debajo_del_maximo(reloj) -> None:
-    lim = _limitador(reloj, fallos_token_max=3)
-    lim.registrar_fallo_de_token("a"); lim.registrar_fallo_de_token("a")
+    lim = _limitador(reloj, fallos_max=3)
+    lim.registrar_fallo("a"); lim.registrar_fallo("a")
     assert lim.segundos_bloqueado("a") == 0
 
 
 def test_el_bloqueo_caduca(reloj) -> None:
-    lim = _limitador(reloj, fallos_token_max=2, ventana_fallos_s=900)
-    lim.registrar_fallo_de_token("a"); lim.registrar_fallo_de_token("a")
+    lim = _limitador(reloj, fallos_max=2, ventana_fallos_s=900)
+    lim.registrar_fallo("a"); lim.registrar_fallo("a")
     assert lim.segundos_bloqueado("a") > 0
     reloj.avanzar(901)
     assert lim.segundos_bloqueado("a") == 0
 
 
 def test_los_origenes_son_independientes(reloj) -> None:
-    lim = _limitador(reloj, fallos_token_max=1)
-    lim.registrar_fallo_de_token("a")
+    lim = _limitador(reloj, fallos_max=1)
+    lim.registrar_fallo("a")
     assert lim.segundos_bloqueado("a") > 0 and lim.segundos_bloqueado("b") == 0
 
 
 def test_un_acierto_limpia_los_fallos(reloj) -> None:
-    lim = _limitador(reloj, fallos_token_max=3)
-    lim.registrar_fallo_de_token("a"); lim.registrar_fallo_de_token("a")
-    lim.limpiar_fallos_de_token("a")
-    assert lim.registrar_fallo_de_token("a") is False and lim.segundos_bloqueado("a") == 0
+    lim = _limitador(reloj, fallos_max=3)
+    lim.registrar_fallo("a"); lim.registrar_fallo("a")
+    lim.limpiar_fallos("a")
+    assert lim.registrar_fallo("a") is False and lim.segundos_bloqueado("a") == 0
 
 
 def test_la_memoria_de_origenes_se_purga(reloj, monkeypatch) -> None:
@@ -175,7 +175,7 @@ def test_la_memoria_de_origenes_se_purga(reloj, monkeypatch) -> None:
     monkeypatch.setattr(limites, "MAX_ORIGENES", 5)
     lim = _limitador(reloj, ventana_fallos_s=10)
     for i in range(10):
-        lim.registrar_fallo_de_token(f"ip-{i}")
+        lim.registrar_fallo(f"ip-{i}")
     reloj.avanzar(11)
-    lim.registrar_fallo_de_token("nueva")
+    lim.registrar_fallo("nueva")
     assert len(lim._fallos) == 1
