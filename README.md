@@ -37,13 +37,36 @@ Si PowerShell no deja activar el entorno:
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
 ## Estado
-- [ ] Día 1: datos y documentos
-- [ ] Día 2: RAG con citas
-- [ ] Día 3: consulta de pedidos
+- [x] Día 1: datos y documentos
+- [x] Día 2: RAG con citas
+- [x] Día 3: consulta de pedidos
 - [ ] Día 4: cambio de talla con aprobación
 - [ ] Día 5: evaluación y seguridad
 - [ ] Día 6: README y vídeo
 - [ ] Día 7: MCP, Docker y CI
 
+## Uso
+Variables en `.env`: `ANTHROPIC_API_KEY` y `ANTHROPIC_MODEL`.
+
+    python -m app.datos_demo          # crea data/rampa.db con datos inventados
+    uvicorn app.main:app --reload
+
+    curl -X POST http://127.0.0.1:8000/chat \
+      -H "X-Cliente-Id: 1" -H "Content-Type: application/json" \
+      -d '{"mensaje": "¿Cómo lavo el maillot?"}'
+
+La primera petición a `/chat` indexa los documentos y descarga el modelo de embeddings (unos 235 MB).
+Los tests no necesitan clave ni red: usan un cliente de la API y un embebedor falsos.
+
+**Aviso:** `X-Cliente-Id` simula un usuario autenticado. No es autenticación real:
+cualquiera que conozca un id puede usarlo.
+
 ## Decisiones
 - SQLite por simplicidad en la demo.
+- RAG: un fragmento por sección `##`. Descartado: trozos de tamaño fijo, porque cortan frases y empeoran la cita.
+- `UMBRAL_DISTANCIA = 0.76`, medido con 8 preguntas y el modelo real: el acierto más lejano está a 0.735
+  y la pregunta sin relación más cercana a 0.796. El margen es pequeño; se revisará con las 20 preguntas de evaluación.
+- El `cliente_id` sale de la cabecera y viaja en un contexto de sesión; ninguna herramienta lo tiene como parámetro,
+  así que el modelo no puede elegirlo. Un pedido ajeno y uno inexistente dan el mismo mensaje y quedan en `registro`.
+- Bucle de tool use escrito a mano, con máximo de 5 vueltas. Descartado: el tool runner del SDK,
+  para que el límite y el registro se vean en el código.
