@@ -13,11 +13,13 @@ from chromadb.api.models.Collection import Collection
 
 Embebedor = Callable[[list[str]], list[list[float]]]
 
-# Modelo multilingüe pequeño de fastembed. Pendiente de probar con descarga real.
+# Modelo multilingüe pequeño de fastembed (probado con descarga real, dim 384).
 MODELO_EMBEDDINGS = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
-# PROVISIONAL: se calibra con preguntas reales cuando se pueda descargar el modelo.
-UMBRAL_DISTANCIA = 0.6
+# Calibrado con 8 preguntas (5 con respuesta, 3 sin relación) sobre data/documentos:
+# el mejor acierto más lejano está a 0.735 y la pregunta sin relación más cercana a 0.796.
+# 0.76 queda en medio de ese hueco; el margen es pequeño, revisar con las 20 preguntas de evaluación.
+UMBRAL_DISTANCIA = 0.76
 
 NOMBRE_COLECCION = "documentos"
 
